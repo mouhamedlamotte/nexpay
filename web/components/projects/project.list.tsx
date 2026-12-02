@@ -56,14 +56,14 @@ export function ProjectList({data, isLoading, setDeleteProject, setEditProject, 
             <CardHeader className="pb-3">
               <div className="flex items-start justify-between">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 bg-gradient-to-br from-primary to-accent rounded-lg flex items-center justify-center">
-                    <Building2 className="h-5 w-5 text-white" />
+                  <div className="w-10 h-10 bg-accent rounded-lg flex items-center justify-center">
+                    <Building2 className="h-5 w-5 text-primary" />
                   </div>
                   <div>
                     <CardTitle className="text-lg inline-flex items-center gap-2">
                       {project.name}
                       {project.isDefault && (
-                          <Star className="h-4 w-4 text-yellow-500" />
+                          <Star className="h-4 w-4 text-warning" />
                       )}
                     </CardTitle>
                     <CardDescription>{project.description || "Aucune description"}</CardDescription>

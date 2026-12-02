@@ -132,6 +132,7 @@ export interface Transaction {
   resolvedAt?: string;
   createdAt: string;
   updatedAt: string;
+  provider?: { id: string; name: string; code: string; logoUrl?: string | null };
   payer: {
     id: string;
     name: string;

@@ -84,6 +84,8 @@ In dev, Traefik proxies `localhost:9090` → web (`:9001`) and `localhost:9090/a
 2. Provider posts webhook to `POST /api/v1/webhook/{provider}` → `ProvidersWebhookGuard` validates signature (HMAC or shared-secret via `WebhookValidatorFactory`) → `WebhookService.handleWebhookUpdate()` updates transaction status → fans out to merchant webhooks.
 3. For sessions: `POST /api/v1/payment/session/initiate` creates a `Session` record (status=`opened`) → redirect user to checkout URL → user picks provider → checkout page calls `POST /session/{id}/checkout` (status→`pending`, `paymentData` populated) → checkout page polls `POST /session/{id}/status` (long-polls 30s, checks every 2s) → provider webhook arrives → status→`completed`/`failed`.
 
+**Dashboard API (`GET /projects/:id/dashboard`)** renvoie aussi `series` (encaissements par jour et par provider, jours vides à 0) et `alerts` (paiements qui expirent dans l'heure, échecs sur 24 h, providers actifs mal configurés, aucun provider actif). Volumes et taux ne comptent que les paiements `SUCCEEDED`.
+
 **Session statuses:** `opened` → `pending` → `completed` | `failed` | `expired` (1 hour timeout) | `closed`
 
 **`paymentData` field on Session:** JSON string, null until `POST /checkout` is called. Contains the full provider response (checkout_urls, qr_code, expiration, reference). Reused across multiple checkout calls for the same provider if not expired.
@@ -101,7 +103,7 @@ In dev, Traefik proxies `localhost:9090` → web (`:9001`) and `localhost:9090/a
 **Routing (Next.js App Router):**
 - `/auth/login` — login page
 - `/admin/projects` — project selection (no auth layout)
-- `/admin/(dashboard)/*` — authenticated dashboard (sidebar layout): home stats, transactions, providers config, settings (webhooks/redirects), users
+- `/admin/(dashboard)/*` — authenticated dashboard (sidebar groupée Paiements / Intégration / Compte, tiroir sur mobile): home stats, transactions, providers config (cartes avec checklist de mise en service), settings (webhooks/redirects), users
 - `/checkout/[id]` — public checkout page for payment sessions
 
 **State management (Zustand):**
@@ -115,6 +117,8 @@ In dev, Traefik proxies `localhost:9090` → web (`:9001`) and `localhost:9090/a
 - `providers/query-provider.tsx` + `lib/query-client.ts` — TanStack Query setup
 
 **Runtime config:** In production, `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_READ_API_KEY` are injected at container startup into `public/config.js` as `window.__RUNTIME_CONFIG__`, read by `lib/config.ts`. In dev, standard `NEXT_PUBLIC_*` env vars are used.
+
+**Design system (DA Nexpay, alignée sur thenexcom) :** fond graphite `#101113`, un seul accent citron `#C8F169`, Wave `#42C6F0` / Orange Money `#FF8A3D`, DM Sans + DM Mono auto-hébergées (`@fontsource`). Tokens shadcn dans `app/globals.css` (un seul thème sombre). Utiliser les helpers partagés plutôt que de recoder : `lib/format.ts` (montants « 4 812 300 F », statuts, couleurs provider), `components/shared/` (`Page`, `PageHeader`, `StatusPill`, `ProviderDot`, `EmptyState`), `components/brand/logo.tsx`. Interface en français, tutoiement, pas de couleurs Tailwind en dur (`text-success`, `text-destructive`, `bg-accent`…).
 
 **UI library:** shadcn/ui components in `components/ui/` (Radix UI primitives + Tailwind CSS v4). Feature-specific components live in `components/<domain>/` and `features/<domain>/`.
 

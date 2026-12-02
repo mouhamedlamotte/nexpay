@@ -1,194 +1,175 @@
 "use client"
 
-import { useState } from "react"
-import { useQuery } from "@tanstack/react-query"
-import { Search, Filter, Eye } from "lucide-react"
+import { useEffect, useState } from "react"
+import { keepPreviousData, useQuery } from "@tanstack/react-query"
+import { ChevronLeft, ChevronRight, Download, ReceiptText, Search } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Card } from "@/components/ui/card"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { Badge } from "@/components/ui/badge"
-import { transactionsApi } from "@/lib/api/transactions"
-import { TransactionDetailsDialog } from "@/components/transactions/transaction-details-dialog"
-import type { Transaction, TransactionStatus } from "@/lib/types"
-import { format } from "date-fns"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { use } from "react"
+import { Page, PageHeader } from "@/components/shared/page-header"
+import { StatusPill } from "@/components/shared/status-pill"
+import { ProviderDot } from "@/components/shared/provider-dot"
+import { EmptyState } from "@/components/shared/empty-state"
+import { TransactionDetailsDialog } from "@/components/transactions/transaction-details-dialog"
+import { transactionsApi } from "@/lib/api/transactions"
 import { useProjectStore } from "@/stores/project.store"
+import { useDebounce } from "@/hooks/use-debounce"
+import { STATUS_META, formatMoney, initials } from "@/lib/format"
+import type { Transaction, TransactionStatus } from "@/lib/types"
 
-const statusColors: Record<TransactionStatus, "default" | "secondary" | "destructive" | "outline"> = {
-  PENDING: "outline",
-  SUCCEEDED: "default",
-  FAILED: "destructive",
-  CANCELLED: "secondary",
-  EXPIRED: "secondary",
-  REFUNDED: "secondary",
+const PAGE_SIZE = 15
+
+function exportCsv(rows: Transaction[]) {
+  const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`
+  const head = ["Référence", "Date", "Statut", "Provider", "Montant", "Devise", "Payeur", "Téléphone"]
+  const lines = rows.map((t) =>
+    [t.reference, t.createdAt, STATUS_META[t.status]?.label ?? t.status, t.provider?.name, t.amount, t.currency, t.payer?.name, t.payer?.phone]
+      .map(esc)
+      .join(","),
+  )
+  const blob = new Blob(["﻿" + [head.map(esc).join(","), ...lines].join("\n")], { type: "text/csv;charset=utf-8" })
+  const a = document.createElement("a")
+  a.href = URL.createObjectURL(blob)
+  a.download = `transactions-${new Date().toISOString().slice(0, 10)}.csv`
+  a.click()
+  URL.revokeObjectURL(a.href)
 }
 
 export default function TransactionsPage() {
-  const projectId  = useProjectStore((state) => state.currentProject?.id!)
+  const projectId = useProjectStore((s) => s.currentProject?.id)
   const [search, setSearch] = useState("")
   const [page, setPage] = useState(1)
   const [status, setStatus] = useState<TransactionStatus | "all">("all")
-  const [selectedTransaction, setSelectedTransaction] = useState<Transaction | null>(null)
+  const [selected, setSelected] = useState<Transaction | null>(null)
+  const debouncedSearch = useDebounce(search)
 
-  const { data, isLoading } = useQuery({
-    queryKey: ["transactions", projectId, page, search, status],
+  useEffect(() => setPage(1), [debouncedSearch, status])
+
+  const { data, isLoading, isFetching } = useQuery({
+    queryKey: ["transactions", projectId, page, debouncedSearch, status],
     queryFn: () =>
-      transactionsApi.getAll(projectId, {
+      transactionsApi.getAll(projectId!, {
         page,
-        limit: 10,
-        search,
+        limit: PAGE_SIZE,
+        search: debouncedSearch || undefined,
         status: status !== "all" ? status : undefined,
       }),
+    enabled: !!projectId,
+    placeholderData: keepPreviousData,
   })
 
+  const rows = data?.data ?? []
+  const pagination = data?.pagination
+
   return (
-    <>
+    <Page>
+      <PageHeader
+        title="Transactions"
+        description={pagination ? `${pagination.totalItems} transaction${pagination.totalItems > 1 ? "s" : ""}` : "Tous les paiements du projet"}
+        actions={
+          <Button variant="outline" size="sm" disabled={!rows.length} onClick={() => exportCsv(rows)}>
+            <Download /> Exporter la page (CSV)
+          </Button>
+        }
+      />
 
-    <main className="flex-1 overflow-y-auto p-2 md:p-6 space-y-4">
+      <div className="flex flex-wrap gap-3">
+        <div className="relative min-w-[240px] flex-1 sm:max-w-sm">
+          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            placeholder="Rechercher une référence ou un ID provider"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="pl-9"
+            aria-label="Rechercher une transaction"
+          />
+        </div>
+        <Select value={status} onValueChange={(v) => setStatus(v as TransactionStatus | "all")}>
+          <SelectTrigger className="w-[180px]" aria-label="Filtrer par statut">
+            <SelectValue placeholder="Statut" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Tous les statuts</SelectItem>
+            {(Object.keys(STATUS_META) as TransactionStatus[]).map((s) => (
+              <SelectItem key={s} value={s}>{STATUS_META[s].label}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
 
-        {/* Filters */}
-        <div className="flex items-center gap-4">
-          <div className="relative flex-1 max-w-sm">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              placeholder="Search transactions..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="pl-9"
-            />
-          </div>
-          <Select value={status} onValueChange={(value) => setStatus(value as TransactionStatus | "all")}>
-            <SelectTrigger className="w-[180px]">
-              <Filter className="mr-2 h-4 w-4" />
-              <SelectValue placeholder="Filter by status" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Status</SelectItem>
-              <SelectItem value="PENDING">Pending</SelectItem>
-              <SelectItem value="SUCCEEDED">Succeeded</SelectItem>
-              <SelectItem value="FAILED">Failed</SelectItem>
-              <SelectItem value="CANCELLED">Cancelled</SelectItem>
-              <SelectItem value="EXPIRED">Expired</SelectItem>
-              <SelectItem value="REFUNDED">Refunded</SelectItem>
-            </SelectContent>
-          </Select>
+      <section className="overflow-hidden rounded-2xl border border-border bg-card">
+        <div className="hidden grid-cols-[1.6fr_1fr_1fr_1fr_1fr] gap-4 border-b border-border px-5 py-3 md:grid">
+          {["Payeur", "Provider", "Statut", "Date", "Montant"].map((h, i) => (
+            <span key={h} className={`eyebrow ${i === 4 ? "text-right" : ""}`}>{h}</span>
+          ))}
         </div>
 
-        {/* Table */}
-        <Card>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Reference</TableHead>
-                <TableHead>Customer</TableHead>
-                <TableHead>Amount</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Date</TableHead>
-                <TableHead className="w-[70px]"></TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {isLoading ? (
-                Array.from({ length: 5 }).map((_, i) => (
-                  <TableRow key={i}>
-                    <TableCell>
-                      <Skeleton className="h-4 w-32" />
-                    </TableCell>
-                    <TableCell>
-                      <Skeleton className="h-4 w-40" />
-                    </TableCell>
-                    <TableCell>
-                      <Skeleton className="h-4 w-24" />
-                    </TableCell>
-                    <TableCell>
-                      <Skeleton className="h-5 w-20" />
-                    </TableCell>
-                    <TableCell>
-                      <Skeleton className="h-4 w-24" />
-                    </TableCell>
-                    <TableCell>
-                      <Skeleton className="h-8 w-8" />
-                    </TableCell>
-                  </TableRow>
-                ))
-              ) : data?.data.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={6} className="h-24 text-center">
-                    No transactions found.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                data?.data.map((transaction) => (
-                  <TableRow key={transaction.id}>
-                    <TableCell>
-                      <code className="rounded bg-muted px-2 py-1 text-xs">{transaction.reference}</code>
-                    </TableCell>
-                    <TableCell>
-                      <div>
-                        <div className="font-medium">{transaction.payer.name}</div>
-                        <div className="text-sm text-muted-foreground">{transaction.payer.email}</div>
-                      </div>
-                    </TableCell>
-                    <TableCell className="font-medium">
-                      {transaction.amount.toLocaleString()} {transaction.currency}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={statusColors[transaction.status]}>{transaction.status}</Badge>
-                    </TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
-                      {format(new Date(transaction.createdAt), "MMM d, yyyy HH:mm")}
-                    </TableCell>
-                    <TableCell>
-                      <Button variant="ghost" size="icon" onClick={() => setSelectedTransaction(transaction)}>
-                        <Eye className="h-4 w-4" />
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </Card>
-
-        {/* Pagination */}
-        {data?.pagination && data.pagination.totalPages > 1 && (
-          <div className="flex items-center justify-between">
-            <p className="text-sm text-muted-foreground">
-              Page {data.pagination.currentPage} of {data.pagination.totalPages}
-            </p>
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={!data.pagination.hasPreviousPage}
-              >
-                Previous
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPage((p) => p + 1)}
-                disabled={!data.pagination.hasNextPage}
-              >
-                Next
-              </Button>
-            </div>
-          </div>
+        {isLoading ? (
+          <div className="space-y-3 p-5">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-11 w-full" />)}</div>
+        ) : rows.length === 0 ? (
+          <EmptyState
+            icon={ReceiptText}
+            title={debouncedSearch || status !== "all" ? "Aucun résultat" : "Pas encore de transaction"}
+            description={debouncedSearch || status !== "all" ? "Essaie d'élargir ta recherche ou de changer de statut." : "Les paiements initiés via l'API ou un lien de paiement apparaîtront ici."}
+          />
+        ) : (
+          <ul className={`divide-y divide-border transition-opacity ${isFetching ? "opacity-60" : ""}`}>
+            {rows.map((t) => (
+              <li key={t.id}>
+                <button
+                  type="button"
+                  onClick={() => setSelected(t)}
+                  className="grid w-full grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-5 py-3 text-left outline-none transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 md:grid-cols-[1.6fr_1fr_1fr_1fr_1fr]"
+                >
+                  <span className="flex min-w-0 items-center gap-3">
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent text-[11px] font-bold text-primary">
+                      {initials(t.payer?.name || t.payer?.phone)}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-semibold">{t.payer?.name || t.payer?.phone || "Payeur inconnu"}</span>
+                      <span className="block truncate font-mono text-[11px] text-muted-foreground">{t.reference}</span>
+                    </span>
+                  </span>
+                  <span className="hidden md:block">
+                    {t.provider && <ProviderDot code={t.provider.code} name={t.provider.name} />}
+                  </span>
+                  <span className="hidden md:block"><StatusPill status={t.status} /></span>
+                  <span className="hidden text-sm text-muted-foreground md:block">
+                    {new Date(t.createdAt).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+                  </span>
+                  <span className="text-right">
+                    <span className="num block text-sm font-semibold">{formatMoney(t.amount, t.currency)}</span>
+                    <span className="mt-0.5 block md:hidden"><StatusPill status={t.status} /></span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
         )}
-      </main>
+      </section>
 
-      {/* Transaction Details Dialog */}
-      {selectedTransaction && (
+      {pagination && pagination.totalPages > 1 && (
+        <div className="flex items-center justify-between">
+          <p className="text-sm text-muted-foreground">Page {pagination.currentPage} sur {pagination.totalPages}</p>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={!pagination.hasPreviousPage}>
+              <ChevronLeft /> Précédent
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setPage((p) => p + 1)} disabled={!pagination.hasNextPage}>
+              Suivant <ChevronRight />
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {selected && (
         <TransactionDetailsDialog
-          transaction={selectedTransaction}
-          open={!!selectedTransaction}
-          onOpenChange={(open) => !open && setSelectedTransaction(null)}
+          transaction={selected}
+          open
+          onOpenChange={(open) => !open && setSelected(null)}
         />
       )}
-    </>
+    </Page>
   )
 }

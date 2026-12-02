@@ -1,7 +1,8 @@
-"use client";
+"use client"
 
-import { useState } from "react";
-import { Button } from "@/components/ui/button";
+import Link from "next/link"
+import { useQuery } from "@tanstack/react-query"
+import { ChevronsUpDown, Cog, Store } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -9,85 +10,72 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { ChevronDown, Building2, Plus, Cog } from "lucide-react";
-import Link from "next/link";
-import { useProjectStore } from "@/stores/project.store";
-import { useQuery } from "@tanstack/react-query";
-import { projectsApi } from "@/lib/api/projects";
-import { Project } from "@/lib/types";
-import { useAppStore } from "@/stores/app.store";
+} from "@/components/ui/dropdown-menu"
+import { useProjectStore } from "@/stores/project.store"
+import { useAppStore } from "@/stores/app.store"
+import { projectsApi } from "@/lib/api/projects"
+import type { Project } from "@/lib/types"
 
-export function ProjectSwitcher() {
-  const { currentProject, setCurrentProject } =
-    useProjectStore();
-    const {setLoading, setLoadingPhase} = useAppStore();
+export function ProjectSwitcher({ variant = "card" }: { variant?: "card" }) {
+  const { currentProject, setCurrentProject } = useProjectStore()
+  const { setLoading, setLoadingPhase } = useAppStore()
 
   const { data } = useQuery({
     queryKey: ["projects"],
-    queryFn: () => projectsApi.getAll({ limit: 10 }),
+    queryFn: () => projectsApi.getAll({ limit: 50 }),
   })
-
-  const projects = data?.data || [];
+  const projects = data?.data || []
 
   const handleProjectChange = (project: Project) => {
-      setLoadingPhase('PROJECT');
-      setLoading(true);
-      setCurrentProject(project);
-      window.location.reload();
-  };
+    if (project.id === currentProject?.id) return
+    setLoadingPhase("PROJECT")
+    setLoading(true)
+    setCurrentProject(project)
+    window.location.reload()
+  }
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          className="h-auto p-2 justify-start gap-2 max-w-[280px]  focus-visible:ring-0 focus-visible:ring-offset-0 focus:outline-none"
+        <button
+          type="button"
+          className="flex w-full items-center gap-3 rounded-xl border border-sidebar-border bg-card p-2.5 text-left outline-none transition-colors hover:border-input focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="flex-1 min-w-0 text-left">
-              <div className="font-medium text-sm truncate">
-                {currentProject?.name}
-              </div>
-            </div>
-            <ChevronDown className="h-4 w-4 flex-shrink-0 text-muted-foreground" />
-          </div>
-        </Button>
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent text-primary">
+            <Store className="size-4" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-semibold">{currentProject?.name ?? "Projet"}</span>
+            <span className="block text-[11px] text-muted-foreground">
+              {projects.length} projet{projects.length > 1 ? "s" : ""}
+            </span>
+          </span>
+          <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" />
+        </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-[320px]">
-        <div className="flex items-center justify-between">
-        <DropdownMenuLabel className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-          Projects
-        </DropdownMenuLabel>
-        <Link href="/admin/projects">
-            <Button variant="ghost" className="hover:bg-secondary">
-              <Cog className="h-4 w-4" />
-              Gerer
-            </Button>
-          </Link>
-
-        </div>
-        <DropdownMenuSeparator />
+      <DropdownMenuContent align="start" className="w-[232px]">
+        <DropdownMenuLabel className="eyebrow">Projets</DropdownMenuLabel>
         {projects.map((project) => (
           <DropdownMenuItem
             key={project.id}
             onClick={() => handleProjectChange(project)}
-            className="flex items-center gap-3 p-3 cursor-pointer"
+            className="gap-2.5"
           >
-            <div className="flex-shrink-0 w-8 h-8 bg-primary/20 rounded-lg flex items-center justify-center">
-              <Building2 className="h-4 w-4 text-primary" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="text-xs text-muted-foreground truncate">
-                {project.name}
-              </div>
-            </div>
-            {project.id === currentProject?.id && (
-              <div className="w-2 h-2 bg-primary rounded-full flex-shrink-0" />
-            )}
+            <span className="flex size-6 items-center justify-center rounded-md bg-accent text-primary">
+              <Store className="size-3.5" />
+            </span>
+            <span className="flex-1 truncate">{project.name}</span>
+            {project.id === currentProject?.id && <span className="size-1.5 rounded-full bg-primary" />}
           </DropdownMenuItem>
         ))}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem asChild>
+          <Link href="/admin/projects" className="gap-2.5">
+            <Cog className="size-4" />
+            Gérer les projets
+          </Link>
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
-  );
+  )
 }

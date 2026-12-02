@@ -38,7 +38,7 @@ const LoginForm = () => {
       window.location.href = next;
     },
     onError: (error:any) => {
-      toast.error(error.response?.data?.message || "Failed to login");
+      toast.error(error.response?.data?.message || "Connexion impossible. Vérifie tes identifiants.");
     },
   });
 
@@ -55,7 +55,7 @@ const LoginForm = () => {
   };
 
   return (
-    <div className="w-full max-w-md mx-auto">
+    <div className="w-full">
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
           <FormField
@@ -66,8 +66,10 @@ const LoginForm = () => {
                 <FormLabel>Adresse e-mail</FormLabel>
                 <FormControl>
                   <Input
-                    placeholder="Adresse e-mail ou numéro mobile"
-                    className="h-12 border-border"
+                    type="email"
+                    autoComplete="email"
+                    placeholder="vous@exemple.com"
+                    className="h-11"
                     {...field}
                   />
                 </FormControl>
@@ -85,14 +87,16 @@ const LoginForm = () => {
                   <div className="relative">
                     <Input
                       type={showPassword ? "text" : "password"}
-                      className="h-12 border-border"
+                      className="h-11 pr-11"
+                      autoComplete="current-password"
                       placeholder="Mot de passe"
                       disabled={loginMutatation.isPending}
                       {...field}
                     />
                     <button
                       type="button"
-                      className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                      aria-label={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                       onClick={() => setShowPassword(!showPassword)}
                       disabled={loginMutatation.isPending}
                     >
@@ -105,8 +109,8 @@ const LoginForm = () => {
             )}
           />
 
-          <Button type="submit" className="w-full h-12" disabled={loginMutatation.isPending}>
-            {loginMutatation.isPending ? "Chargement..." : "Suivant"}
+          <Button type="submit" className="h-11 w-full" disabled={loginMutatation.isPending}>
+            {loginMutatation.isPending ? "Connexion…" : "Se connecter"}
           </Button>
         </form>
       </Form>

@@ -45,11 +45,34 @@ export interface RecentTransactionDto {
 
 export interface QuickStatsDto {
   averageTransaction: number;
+  averageFees: number;
   newPayers: number;
   topMethods: Array<{
     name: string;
+    code: string;
     percentage: number;
   }>;
+}
+
+/** Un point de la courbe d'encaissements : un jour, ventilé par provider. */
+export interface SeriesPointDto {
+  /** Jour au format YYYY-MM-DD (UTC) */
+  date: string;
+  total: number;
+  /** Volume encaissé par code provider (ex: { wave: 12000, om: 5000 }) */
+  byProvider: Record<string, number>;
+}
+
+/** Points d'attention affichés dans « À surveiller ». */
+export interface AlertsDto {
+  /** Paiements en attente qui expirent dans l'heure */
+  expiringSoon: number;
+  /** Paiements échoués ou expirés sur les dernières 24 h */
+  failedLast24h: number;
+  /** Providers actifs mais dont la configuration n'est pas valide */
+  misconfiguredProviders: number;
+  /** Aucun provider actif : impossible d'initier un paiement */
+  noActiveProvider: boolean;
 }
 
 export interface DashboardDataDto {
@@ -57,6 +80,8 @@ export interface DashboardDataDto {
   providerStats: ProviderStatsDto[];
   quickStats: QuickStatsDto;
   recentTransactions: RecentTransactionDto[];
+  series: SeriesPointDto[];
+  alerts: AlertsDto;
 }
 
 @Injectable()
@@ -82,19 +107,29 @@ export class DashboardService {
 
       const { startDate, previousStartDate } = this.getDateRanges(timeRange);
 
-      const [stats, providerStats, quickStats, recentTransactions] =
-        await Promise.all([
-          this.getStats(projectId, startDate, previousStartDate),
-          this.getProviderStats(projectId, startDate),
-          this.getQuickStats(projectId, startDate),
-          this.getRecentTransactions(projectId, 5),
-        ]);
+      const [
+        stats,
+        providerStats,
+        quickStats,
+        recentTransactions,
+        series,
+        alerts,
+      ] = await Promise.all([
+        this.getStats(projectId, startDate, previousStartDate),
+        this.getProviderStats(projectId, startDate),
+        this.getQuickStats(projectId, startDate),
+        this.getRecentTransactions(projectId, 6),
+        this.getSeries(projectId, startDate),
+        this.getAlerts(projectId),
+      ]);
 
       return {
         stats,
         providerStats,
         quickStats,
         recentTransactions,
+        series,
+        alerts,
       };
     } catch (error) {
       this.logger.error('Error fetching dashboard data', error);
@@ -152,7 +187,10 @@ export class DashboardService {
         where: previousWhereClause,
       }),
       this.prisma.transaction.aggregate({
-        where: previousWhereClause,
+        where: {
+          ...previousWhereClause,
+          status: TransactionStatus.SUCCEEDED,
+        },
         _sum: { amount: true },
       }),
     ]);
@@ -206,20 +244,28 @@ export class DashboardService {
     projectId: string,
     startDate: Date,
   ): Promise<ProviderStatsDto[]> {
-    const stats = await this.prisma.transaction.groupBy({
-      by: ['providerId'],
-      where: {
-        projectId,
-        type: TransactionType.PAYMENT,
-        createdAt: { gte: startDate },
-      },
-      _sum: {
-        amount: true,
-      },
-      _count: {
-        id: true,
-      },
-    });
+    const where: Prisma.TransactionWhereInput = {
+      projectId,
+      type: TransactionType.PAYMENT,
+      createdAt: { gte: startDate },
+    };
+
+    // Volume = paiements réussis ; nombre de transactions = toutes tentatives.
+    const [stats, volumes] = await Promise.all([
+      this.prisma.transaction.groupBy({
+        by: ['providerId'],
+        where,
+        _count: { id: true },
+      }),
+      this.prisma.transaction.groupBy({
+        by: ['providerId'],
+        where: { ...where, status: TransactionStatus.SUCCEEDED },
+        _sum: { amount: true },
+      }),
+    ]);
+    const volumeByProvider = new Map(
+      volumes.map((v) => [v.providerId, Number(v._sum.amount || 0)]),
+    );
 
     // Récupérer les infos des providers
     const providerIds = stats.map((s) => s.providerId);
@@ -237,6 +283,7 @@ export class DashboardService {
           where: {
             projectId,
             providerId,
+            type: TransactionType.PAYMENT,
             status: TransactionStatus.SUCCEEDED,
             createdAt: { gte: startDate },
           },
@@ -244,8 +291,8 @@ export class DashboardService {
       ),
     );
 
-    const totalVolume = stats.reduce(
-      (sum, s) => sum + Number(s._sum.amount || 0),
+    const totalVolume = [...volumeByProvider.values()].reduce(
+      (sum, v) => sum + v,
       0,
     );
 
@@ -254,7 +301,7 @@ export class DashboardService {
         const provider = providerMap.get(stat.providerId);
         if (!provider) return null;
 
-        const volume = Number(stat._sum.amount || 0);
+        const volume = volumeByProvider.get(stat.providerId) || 0;
         const transactions = stat._count.id;
         const successCount = successCounts[index];
         const successRate =
@@ -287,30 +334,25 @@ export class DashboardService {
       createdAt: { gte: startDate },
     };
 
-    // Montant moyen et total
-    const [totalData, transactionCount] = await Promise.all([
-      this.prisma.transaction.aggregate({
-        where: {
-          ...whereClause,
-          status: TransactionStatus.SUCCEEDED,
-        },
-        _sum: { amount: true },
-      }),
-      this.prisma.transaction.count({ where: whereClause }),
-    ]);
+    // Panier moyen = volume réussi / nombre de paiements réussis
+    const succeeded = await this.prisma.transaction.aggregate({
+      where: { ...whereClause, status: TransactionStatus.SUCCEEDED },
+      _sum: { amount: true },
+      _count: { id: true },
+    });
 
-    const totalVolume = Number(totalData._sum.amount || 0);
     const averageTransaction =
-      transactionCount > 0 ? totalVolume / transactionCount : 0;
+      succeeded._count.id > 0
+        ? Number(succeeded._sum.amount || 0) / succeeded._count.id
+        : 0;
 
-    // Nouveaux payeurs
+    // Nouveaux payeurs : dont la toute première transaction du projet
+    // tombe dans la période.
     const newPayers = await this.prisma.payer.count({
       where: {
         transactions: {
-          some: {
-            projectId,
-            createdAt: { gte: startDate },
-          },
+          some: { projectId, createdAt: { gte: startDate } },
+          none: { projectId, createdAt: { lt: startDate } },
         },
       },
     });
@@ -324,10 +366,10 @@ export class DashboardService {
 
     const providers = await this.prisma.paymentProvider.findMany({
       where: { id: { in: providerStats.map((s) => s.providerId) } },
-      select: { id: true, name: true },
+      select: { id: true, name: true, code: true },
     });
 
-    const providerMap = new Map(providers.map((p) => [p.id, p.name]));
+    const providerMap = new Map(providers.map((p) => [p.id, p]));
     const totalTransactions = providerStats.reduce(
       (sum, s) => sum + s._count.id,
       0,
@@ -335,7 +377,8 @@ export class DashboardService {
 
     const topMethods = providerStats
       .map((stat) => ({
-        name: providerMap.get(stat.providerId) || 'Unknown',
+        name: providerMap.get(stat.providerId)?.name || 'Inconnu',
+        code: providerMap.get(stat.providerId)?.code || 'unknown',
         percentage:
           totalTransactions > 0
             ? (stat._count.id / totalTransactions) * 100
@@ -346,6 +389,8 @@ export class DashboardService {
 
     return {
       averageTransaction,
+      // Les frais ne sont pas encore suivis par transaction.
+      averageFees: 0,
       newPayers,
       topMethods,
     };
@@ -389,6 +434,97 @@ export class DashboardService {
       createdAt: tx.createdAt,
       timeAgo: this.getTimeAgo(tx.createdAt),
     }));
+  }
+
+  /**
+   * Courbe d'encaissements : un point par jour de la période, ventilé par
+   * provider. Les jours sans paiement sont présents (valeur 0) pour que le
+   * graphique garde une échelle de temps continue.
+   */
+  private async getSeries(
+    projectId: string,
+    startDate: Date,
+  ): Promise<SeriesPointDto[]> {
+    const rows = await this.prisma.transaction.findMany({
+      where: {
+        projectId,
+        type: TransactionType.PAYMENT,
+        status: TransactionStatus.SUCCEEDED,
+        createdAt: { gte: startDate },
+      },
+      select: {
+        amount: true,
+        createdAt: true,
+        provider: { select: { code: true } },
+      },
+    });
+
+    const day = (d: Date) => d.toISOString().slice(0, 10);
+    const points = new Map<string, SeriesPointDto>();
+
+    const cursor = new Date(startDate);
+    cursor.setUTCHours(0, 0, 0, 0);
+    const end = new Date();
+    for (; cursor <= end; cursor.setUTCDate(cursor.getUTCDate() + 1)) {
+      points.set(day(cursor), { date: day(cursor), total: 0, byProvider: {} });
+    }
+
+    for (const row of rows) {
+      const point = points.get(day(row.createdAt));
+      if (!point) continue;
+      const amount = Number(row.amount);
+      point.total += amount;
+      point.byProvider[row.provider.code] =
+        (point.byProvider[row.provider.code] || 0) + amount;
+    }
+
+    return [...points.values()];
+  }
+
+  /**
+   * Points d'attention : ce que le marchand doit regarder en premier.
+   */
+  private async getAlerts(projectId: string): Promise<AlertsDto> {
+    const now = new Date();
+    const inOneHour = new Date(now.getTime() + 60 * 60 * 1000);
+    const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+
+    const [expiringSoon, failedLast24h, providers] = await Promise.all([
+      this.prisma.transaction.count({
+        where: {
+          projectId,
+          type: TransactionType.PAYMENT,
+          status: TransactionStatus.PENDING,
+          expiresAt: { gt: now, lte: inOneHour },
+        },
+      }),
+      this.prisma.transaction.count({
+        where: {
+          projectId,
+          type: TransactionType.PAYMENT,
+          status: { in: [TransactionStatus.FAILED, TransactionStatus.EXPIRED] },
+          createdAt: { gte: yesterday },
+        },
+      }),
+      this.prisma.paymentProvider.findMany({
+        select: {
+          isActive: true,
+          hasValidSecretConfig: true,
+          hasValidWebhookConfig: true,
+        },
+      }),
+    ]);
+
+    const active = providers.filter((p) => p.isActive);
+
+    return {
+      expiringSoon,
+      failedLast24h,
+      misconfiguredProviders: active.filter(
+        (p) => !p.hasValidSecretConfig || !p.hasValidWebhookConfig,
+      ).length,
+      noActiveProvider: active.length === 0,
+    };
   }
 
   /**

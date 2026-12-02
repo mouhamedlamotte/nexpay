@@ -1,64 +1,43 @@
-"use client";
-import Link from "next/link";
-import { XCircle, Home, RotateCcw, HelpCircle } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { useSearchParams } from "next/navigation";
+"use client"
+
+import { Suspense } from "react"
+import Link from "next/link"
+import { useSearchParams } from "next/navigation"
+import { RotateCcw, X } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { LogoMark } from "@/components/brand/logo"
+
+function Retry() {
+  // `cosId` est l'identifiant de session ajouté par l'API à l'URL d'échec.
+  const sessionId = useSearchParams().get("cosId")
+  if (!sessionId) return null
+  return (
+    <Button asChild size="lg" className="mt-6">
+      <Link href={`/checkout/${sessionId}`}>
+        <RotateCcw /> Revenir au paiement
+      </Link>
+    </Button>
+  )
+}
 
 export default function FailedPage() {
-  const sessionId = useSearchParams().get("cosId");
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 bg-background">
-      <Card className="max-w-md w-full p-8 text-center space-y-6">
-        <div className="flex justify-center">
-          <div className="rounded-full bg-red-500/10 p-4">
-            <XCircle className="w-16 h-16 text-red-500" />
-          </div>
-        </div>
-
-        <div className="space-y-2">
-          <h1 className="text-3xl font-bold text-foreground">
-            Paiement échoué
-          </h1>
-          <p className="text-muted-foreground text-balance">
-            Votre transaction n'a pas pu être complétée. Veuillez vérifier vos
-            informations et réessayer.
-          </p>
-        </div>
-
-        <div className="bg-muted/50 rounded-lg p-4 space-y-2">
-          <h3 className="font-semibold text-sm text-foreground flex items-center justify-center gap-2">
-            <HelpCircle className="w-4 h-4" />
-            Raisons possibles
-          </h3>
-          <ul className="text-sm text-muted-foreground space-y-1 text-left">
-            <li>• Solde insuffisant</li>
-            <li>• Informations de paiement incorrectes</li>
-            <li>• Problème de connexion réseau</li>
-            <li>• Transaction annulée</li>
-          </ul>
-        </div>
-
-        {sessionId && (
-          <div className="pt-4 space-y-3">
-            <Button asChild size="lg" className="gap-2">
-              <Link href={`/checkout/${sessionId}`}>
-                <RotateCcw className="h-4 w-4" />
-                Revenir au paiement
-              </Link>
-            </Button>
-          </div>
-        )}
-
-        <div className="pt-4 border-t">
-          <p className="text-sm text-muted-foreground">
-            Problème persistant ?{" "}
-            <Link href="/support" className="text-primary hover:underline">
-              Contactez le support
-            </Link>
-          </p>
-        </div>
-      </Card>
+    <div className="flex min-h-screen flex-col items-center justify-center gap-8 bg-background p-4">
+      <div className="w-full max-w-md rounded-2xl border border-border bg-card p-8 text-center">
+        <span className="mx-auto flex size-16 items-center justify-center rounded-full bg-destructive/15 text-destructive">
+          <X className="size-8" strokeWidth={3} />
+        </span>
+        <h1 className="mt-6 text-3xl font-bold tracking-tight">Paiement échoué</h1>
+        <p className="mt-3 text-balance text-muted-foreground">
+          Le paiement n'a pas abouti. Vérifie ton solde et ta connexion, puis réessaie, avec un autre moyen de paiement si besoin.
+        </p>
+        <Suspense fallback={null}>
+          <Retry />
+        </Suspense>
+      </div>
+      <p className="flex items-center gap-2 text-xs text-muted-foreground">
+        <LogoMark className="size-5 rounded-md" /> Paiement propulsé par Nexpay
+      </p>
     </div>
-  );
+  )
 }

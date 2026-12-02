@@ -2,8 +2,8 @@ import { Metadata } from 'next'
 import React from 'react'
 
 export const metadata: Metadata = {
-  title: "NEXPAY Checkout",
-  description: "Checkout for NEXPAY payment gateway",
+  title: "Paiement sécurisé",
+  description: "Finalise ton paiement avec Wave ou Orange Money",
 }
 
 

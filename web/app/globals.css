@@ -3,82 +3,55 @@
 
 @custom-variant dark (&:is(.dark *));
 
-:root {
-  /* Improved contrast ratios and brighter colors for better readability */
-  --background: #0f0f1a;
-  --foreground: #ffffff;
-  --card: #1a1a2e;
-  --card-foreground: #ffffff;
-  --popover: #1a1a2e;
-  --popover-foreground: #ffffff;
-  --primary: #8b7cc8;
-  --primary-foreground: #ffffff;
-  --secondary: #5ba3f5;
-  --secondary-foreground: #ffffff;
-  --muted: #2d2d42;
-  --muted-foreground: #c0c0d0;
-  --accent: #b668d9;
-  --accent-foreground: #ffffff;
-  --destructive: #ff5555;
-  --destructive-foreground: #ffffff;
-  --border: #2d2d42;
-  --input: #1a1a2e;
-  --ring: rgba(91, 163, 245, 0.6);
-  --chart-1: #5ba3f5;
-  --chart-2: #b668d9;
-  --chart-3: #8b7cc8;
-  --chart-4: #ff5555;
-  --chart-5: #ffb347;
-  --radius: 0.5rem;
-  --sidebar: #1a1a2e;
-  --sidebar-foreground: #ffffff;
-  --sidebar-primary: #8b7cc8;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #5ba3f5;
-  --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: #2d2d42;
-  --sidebar-ring: rgba(91, 163, 245, 0.6);
-}
-
+/*
+ * DA Nexpay (voir thenexcom : planche « NexpayCitron »)
+ * graphite #101113 · citron #C8F169 · DM Sans / DM Mono.
+ * Une seule identité sombre : :root et .dark partagent les mêmes valeurs.
+ */
+:root,
 .dark {
-  /* Same improved contrast for dark mode consistency */
-  --background: #0f0f1a;
-  --foreground: #ffffff;
-  --card: #1a1a2e;
-  --card-foreground: #ffffff;
-  --popover: #1a1a2e;
-  --popover-foreground: #ffffff;
-  --primary: #8b7cc8;
-  --primary-foreground: #ffffff;
-  --secondary: #5ba3f5;
-  --secondary-foreground: #ffffff;
-  --muted: #2d2d42;
-  --muted-foreground: #c0c0d0;
-  --accent: #b668d9;
-  --accent-foreground: #ffffff;
-  --destructive: #ff5555;
-  --destructive-foreground: #ffffff;
-  --border: #2d2d42;
-  --input: #1a1a2e;
-  --ring: rgba(91, 163, 245, 0.6);
-  --chart-1: #5ba3f5;
-  --chart-2: #b668d9;
-  --chart-3: #8b7cc8;
-  --chart-4: #ff5555;
-  --chart-5: #ffb347;
-  --sidebar: #1a1a2e;
-  --sidebar-foreground: #ffffff;
-  --sidebar-primary: #8b7cc8;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #5ba3f5;
-  --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: #2d2d42;
-  --sidebar-ring: rgba(91, 163, 245, 0.6);
+  --background: #0c0d0f;
+  --foreground: #f1f2f4;
+  --card: #131417;
+  --card-foreground: #f1f2f4;
+  --popover: #16171b;
+  --popover-foreground: #f1f2f4;
+  --primary: #c8f169;
+  --primary-foreground: #101113;
+  --secondary: #1b1d21;
+  --secondary-foreground: #f1f2f4;
+  --muted: #1b1d21;
+  --muted-foreground: #9a9ea8;
+  --accent: #20231a;
+  --accent-foreground: #c8f169;
+  --destructive: #f2705a;
+  --destructive-foreground: #101113;
+  --success: #7fe3a1;
+  --warning: #ffb454;
+  --wave: #42c6f0;
+  --om: #ff8a3d;
+  --border: #24262b;
+  --input: #2a2c32;
+  --ring: rgba(200, 241, 105, 0.45);
+  --chart-1: #42c6f0;
+  --chart-2: #ff8a3d;
+  --chart-3: #c8f169;
+  --chart-4: #f2705a;
+  --chart-5: #ffb454;
+  --radius: 0.75rem;
+  --sidebar: #0f1012;
+  --sidebar-foreground: #c9ccd3;
+  --sidebar-primary: #c8f169;
+  --sidebar-primary-foreground: #101113;
+  --sidebar-accent: #1a1f12;
+  --sidebar-accent-foreground: #c8f169;
+  --sidebar-border: #202226;
+  --sidebar-ring: rgba(200, 241, 105, 0.45);
 }
 
 @theme inline {
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: "DM Sans Variable", system-ui, sans-serif;
+  --font-mono: "DM Mono", ui-monospace, monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -95,6 +68,10 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-wave: var(--wave);
+  --color-om: var(--om);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -122,113 +99,52 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground outline-0 shadow-none;
+    @apply bg-background text-foreground antialiased outline-0 shadow-none;
+    font-feature-settings: "ss01", "cv11";
   }
-
-  h1,
-  h2,
-  h3,
-  h4,
-  h5,
-  h6 {
-    @apply font-semibold text-balance;
+  h1, h2, h3, h4, h5, h6 {
+    @apply font-semibold tracking-tight text-balance;
   }
-
-  h1 {
-    @apply text-3xl lg:text-4xl;
-  }
-
-  h2 {
-    @apply text-2xl lg:text-3xl;
-  }
-
-  h3 {
-    @apply text-xl lg:text-2xl;
-  }
-
   p {
-    @apply text-base leading-relaxed text-pretty;
+    @apply text-pretty;
   }
-
-  .text-sm {
-    @apply text-sm leading-relaxed;
-  }
-
   button {
     @apply cursor-pointer;
   }
   main {
     @apply outline-0;
   }
-
-  /* Improved minimum sizes for better accessibility */
-  .text-xs {
-    @apply text-sm;
+  ::selection {
+    background: rgba(200, 241, 105, 0.3);
   }
 }
 
-@keyframes float {
-  0%,
-  100% {
-    transform: translateY(0px) rotate(0deg);
-  }
-  50% {
-    transform: translateY(-20px) rotate(180deg);
-  }
+/* Étiquette de section en majuscules espacées, comme sur la maquette. */
+.eyebrow {
+  @apply text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground;
+}
+
+/* Chiffres alignés pour montants et références. */
+.num {
+  font-variant-numeric: tabular-nums;
 }
 
 @keyframes fade-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+.animate-fade-in { animation: fade-in 0.35s ease-out both; }
+.animate-pulse-dot { animation: pulse-dot 2s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-in, .animate-pulse-dot { animation: none; }
 }
 
-@keyframes scale-loop {
-  0%,
-  100% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(1.1);
-  }
-}
-
-.animate-scale-loop {
-  animation: scale-loop 1s ease-in-out infinite;
-}
-
-.animate-float {
-  animation: float 3s ease-in-out infinite;
-}
-
-.animate-fade-in {
-  animation: fade-in 0.5s ease-out;
-}
-
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-  display: none;
-}
-
-::-webkit-scrollbar-thumb {
-  background-color: #2d2d42;
-  border-radius: 4px;
-}
-
-::-webkit-scrollbar-track {
-  background-color: #1a1a2e;
-}
-
-::-webkit-scrollbar-corner {
-  background-color: #1a1a2e;
-}
-
-::-webkit-scrollbar-button {
-  background-color: #1a1a2e;
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #2a2c32 transparent;
 }

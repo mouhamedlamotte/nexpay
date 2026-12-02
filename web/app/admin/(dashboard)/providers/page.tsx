@@ -2,230 +2,150 @@
 
 import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { Search, Settings2, Power, PowerOff, CheckCircle2, XCircle, Zap } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Card } from "@/components/ui/card"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { Badge } from "@/components/ui/badge"
-import { providersApi } from "@/lib/api/providers"
-import { ToggleProviderDialog } from "@/components/providers/toggle-provider-dialog"
-import type { PaymentProvider } from "@/lib/types"
-import { format } from "date-fns"
-import { Skeleton } from "@/components/ui/skeleton"
-import { cn } from "@/lib/utils"
 import { useRouter } from "next/navigation"
+import { Check, CreditCard, Power, PowerOff, Settings2, Zap } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Page, PageHeader } from "@/components/shared/page-header"
+import { EmptyState } from "@/components/shared/empty-state"
+import { ToggleProviderDialog } from "@/components/providers/toggle-provider-dialog"
 import { TestPaymentDialog } from "@/features/providers/components/test-payment-dialog"
+import { providersApi } from "@/lib/api/providers"
+import { providerColor } from "@/lib/format"
+import { cn } from "@/lib/utils"
+import type { PaymentProvider } from "@/lib/types"
+
+/** Les quatre étapes qui séparent un provider « seedé » d'un provider qui encaisse. */
+function steps(p: PaymentProvider) {
+  return [
+    { label: "Identifiants API", done: p.hasValidSecretConfig },
+    { label: "Identifiants testés", done: p.hastSecretTestPassed },
+    { label: "Webhook configuré", done: p.hasValidWebhookConfig },
+    { label: "Webhook testé", done: p.hasWebhookTestPassed },
+  ]
+}
+
+function ProviderCard({
+  provider,
+  onToggle,
+  onTest,
+}: {
+  provider: PaymentProvider
+  onToggle: () => void
+  onTest: () => void
+}) {
+  const router = useRouter()
+  const list = steps(provider)
+  const doneCount = list.filter((s) => s.done).length
+  const ready = doneCount === list.length
+
+  return (
+    <article className="flex flex-col rounded-2xl border border-border bg-card p-5">
+      <header className="flex items-start justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <span
+            className="flex size-11 items-center justify-center rounded-xl text-base font-bold text-background"
+            style={{ background: providerColor(provider.code) }}
+          >
+            {provider.name.slice(0, 1)}
+          </span>
+          <div>
+            <h2 className="text-base font-semibold">{provider.name}</h2>
+            <p className="font-mono text-[11px] text-muted-foreground">{provider.code}</p>
+          </div>
+        </div>
+        <span
+          className={cn(
+            "rounded-full px-2.5 py-0.5 text-[11px] font-semibold",
+            provider.isActive ? "bg-success/12 text-success" : "bg-muted text-muted-foreground",
+          )}
+        >
+          {provider.isActive ? "Actif" : "Inactif"}
+        </span>
+      </header>
+
+      <div className="mt-5">
+        <div className="mb-3 flex items-center justify-between">
+          <p className="eyebrow">Mise en service</p>
+          <p className="num text-xs font-semibold text-muted-foreground">{doneCount}/{list.length}</p>
+        </div>
+        <div className="mb-4 h-1 overflow-hidden rounded-full bg-muted">
+          <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${(doneCount / list.length) * 100}%` }} />
+        </div>
+        <ul className="space-y-2">
+          {list.map((s) => (
+            <li key={s.label} className="flex items-center gap-2.5 text-sm">
+              <span
+                className={cn(
+                  "flex size-5 items-center justify-center rounded-full",
+                  s.done ? "bg-primary text-primary-foreground" : "border border-input text-transparent",
+                )}
+              >
+                <Check className="size-3" strokeWidth={3} />
+              </span>
+              <span className={s.done ? "" : "text-muted-foreground"}>{s.label}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <footer className="mt-6 flex flex-wrap items-center gap-2 border-t border-border pt-4">
+        <Button variant="outline" size="sm" onClick={() => router.push(`/admin/providers/${provider.code}`)}>
+          <Settings2 /> {ready ? "Configuration" : "Configurer"}
+        </Button>
+        {provider.isActive && (
+          <Button variant="outline" size="sm" onClick={onTest}>
+            <Zap /> Tester un paiement
+          </Button>
+        )}
+        <Button
+          variant={provider.isActive ? "ghost" : "default"}
+          size="sm"
+          className={cn("ml-auto", provider.isActive && "text-destructive hover:text-destructive")}
+          onClick={onToggle}
+        >
+          {provider.isActive ? <><PowerOff /> Désactiver</> : <><Power /> Activer</>}
+        </Button>
+      </footer>
+    </article>
+  )
+}
 
 export default function ProvidersPage() {
-  const router = useRouter()
-  const [search, setSearch] = useState("")
-  const [page, setPage] = useState(1)
   const [toggleProvider, setToggleProvider] = useState<PaymentProvider | null>(null)
   const [testProvider, setTestProvider] = useState<PaymentProvider | null>(null)
 
   const { data, isLoading, refetch } = useQuery({
-    queryKey: ["providers", page, search],
-    queryFn: () => providersApi.getAll({ page, limit: 10, search }),
+    queryKey: ["providers"],
+    queryFn: () => providersApi.getAll({ page: 1, limit: 50 }),
   })
+  const providers = data?.data ?? []
 
   return (
-    <>
-      <main className="flex-1 overflow-y-auto p-2 md:p-6 space-y-4">
-        {/* Search */}
-        <div className="flex items-center gap-4">
-          <div className="relative flex-1 max-w-sm">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              placeholder="Search providers..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="pl-9"
-            />
-          </div>
+    <Page>
+      <PageHeader
+        title="Providers"
+        description="Branche Wave et Orange Money. Un provider n'encaisse qu'une fois configuré, testé et activé."
+      />
+
+      {isLoading ? (
+        <div className="grid gap-4 md:grid-cols-2">{[0, 1].map((i) => <Skeleton key={i} className="h-[340px] rounded-2xl" />)}</div>
+      ) : providers.length === 0 ? (
+        <section className="rounded-2xl border border-border bg-card">
+          <EmptyState icon={CreditCard} title="Aucun provider" description="Les providers sont créés au démarrage de l'API." />
+        </section>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2">
+          {providers.map((p) => (
+            <ProviderCard key={p.id} provider={p} onToggle={() => setToggleProvider(p)} onTest={() => setTestProvider(p)} />
+          ))}
         </div>
+      )}
 
-        {/* Table */}
-        <Card>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Provider</TableHead>
-                <TableHead>Code</TableHead>
-                <TableHead>Secrets</TableHead>
-                <TableHead>Webhook</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Updated</TableHead>
-                <TableHead className="w-[140px]">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {isLoading ? (
-                Array.from({ length: 5 }).map((_, i) => (
-                  <TableRow key={i}>
-                    <TableCell>
-                      <Skeleton className="h-4 w-32" />
-                    </TableCell>
-                    <TableCell>
-                      <Skeleton className="h-4 w-24" />
-                    </TableCell>
-                    <TableCell>
-                      <Skeleton className="h-5 w-16" />
-                    </TableCell>
-                    <TableCell>
-                      <Skeleton className="h-5 w-16" />
-                    </TableCell>
-                    <TableCell>
-                      <Skeleton className="h-5 w-16" />
-                    </TableCell>
-                    <TableCell>
-                      <Skeleton className="h-4 w-24" />
-                    </TableCell>
-                    <TableCell>
-                      <Skeleton className="h-8 w-24" />
-                    </TableCell>
-                  </TableRow>
-                ))
-              ) : data?.data.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={7} className="h-24 text-center">
-                    No providers found.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                data?.data.map((provider) => (
-                  <TableRow key={provider.id}>
-                    <TableCell className="font-medium">{provider.name}</TableCell>
-                    <TableCell>
-                      <code className="rounded bg-muted px-2 py-1 text-xs">{provider.code}</code>
-                    </TableCell>
-                    <TableCell>
-                      <div className="space-y-1">
-                        {provider.hasValidSecretConfig ? (
-                          <div className="flex items-center gap-1.5 text-green-600">
-                            <CheckCircle2 className="h-4 w-4" />
-                            <span className="text-sm">Configured</span>
-                          </div>
-                        ) : (
-                          <div className="flex items-center gap-1.5 text-red-500">
-                            <XCircle className="h-4 w-4" />
-                            <span className="text-sm">Not Configured</span>
-                          </div>
-                        )}
-                        {provider.hastSecretTestPassed ? (
-                          <div className="flex items-center gap-1.5 text-green-600">
-                            <Zap className="h-4 w-4" />
-                            <span className="text-sm">Tested</span>
-                          </div>
-                        ) : (
-                          <div className="flex items-center gap-1.5 text-red-500">
-                            <Zap className="h-4 w-4" />
-                            <span className="text-sm">Not Tested</span>
-                          </div>
-                        )}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <div className="space-y-1">
-                        {provider.hasValidWebhookConfig ? (
-                          <div className="flex items-center gap-1.5 text-green-600">
-                            <CheckCircle2 className="h-4 w-4" />
-                            <span className="text-sm">Configured</span>
-                          </div>
-                        ) : (
-                          <div className="flex items-center gap-1.5 text-red-500">
-                            <XCircle className="h-4 w-4" />
-                            <span className="text-sm">Not Configured</span>
-                          </div>
-                        )}
-                        {provider.hasWebhookTestPassed ? (
-                          <div className="flex items-center gap-1.5 text-green-600">
-                            <Zap className="h-4 w-4" />
-                            <span className="text-sm">Tested</span>
-                          </div>
-                        ) : (
-                          <div className="flex items-center gap-1.5 text-red-500">
-                            <Zap className="h-4 w-4" />
-                            <span className="text-sm">Not Tested</span>
-                          </div>
-                        )}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={provider.isActive ? "default" : "outline"}>
-                        {provider.isActive ? "Active" : "Inactive"}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
-                      {format(new Date(provider.updatedAt), "MMM d, yyyy")}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-2 justify-end">
-                        {provider.isActive && (
-                          <Button variant="outline" size="sm" onClick={() => setTestProvider(provider)}>
-                            <Zap className="h-4 w-4" />
-                          </Button>
-                        )}
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => router.push(`/admin/providers/${provider.code}`)}
-                        >
-                          <Settings2 className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          size="sm"
-                          className={cn(
-                            provider.isActive
-                              ? "bg-destructive hover:bg-destructive/90"
-                              : "bg-green-600 hover:bg-green-700",
-                          )}
-                          onClick={() => setToggleProvider(provider)}
-                        >
-                          {provider.isActive ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />}
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </Card>
-
-        {/* Pagination */}
-        {data?.pagination && data.pagination.totalPages > 1 && (
-          <div className="flex items-center justify-between">
-            <p className="text-sm text-muted-foreground">
-              Page {data.pagination.currentPage} of {data.pagination.totalPages}
-            </p>
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={!data.pagination.hasPreviousPage}
-              >
-                Previous
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPage((p) => p + 1)}
-                disabled={!data.pagination.hasNextPage}
-              >
-                Next
-              </Button>
-            </div>
-          </div>
-        )}
-      </main>
-
-      {/* Toggle Dialog */}
       {toggleProvider && (
         <ToggleProviderDialog
           provider={toggleProvider}
-          open={!!toggleProvider}
+          open
           onOpenChange={(open) => !open && setToggleProvider(null)}
           onSuccess={() => {
             refetch()
@@ -233,15 +153,9 @@ export default function ProvidersPage() {
           }}
         />
       )}
-
-      {/* Test Payment Dialog */}
       {testProvider && (
-        <TestPaymentDialog
-          provider={testProvider}
-          open={!!testProvider}
-          onOpenChange={(open) => !open && setTestProvider(null)}
-        />
+        <TestPaymentDialog provider={testProvider} open onOpenChange={(open) => !open && setTestProvider(null)} />
       )}
-    </>
+    </Page>
   )
 }

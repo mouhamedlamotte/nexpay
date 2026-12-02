@@ -1,177 +1,127 @@
-"use client";
+"use client"
 
-import { useState, useEffect } from "react";
-import { usePathname } from "next/navigation";
-import Link from "next/link";
-import { Button } from "@/components/ui/button";
+import { useEffect, useState } from "react"
+import Link from "next/link"
+import { usePathname } from "next/navigation"
 import {
-  Package,
+  ArrowLeftRight,
+  ArrowRightLeft,
   CreditCard,
-  BarChart3,
-  Settings,
-  ChevronLeft,
-  ChevronRight,
+  LayoutGrid,
+  Settings2,
   Users,
-} from "lucide-react";
-import { cn } from "@/lib/utils";
+  Webhook,
+  type LucideIcon,
+} from "lucide-react"
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
+import { Logo } from "@/components/brand/logo"
+import { ProjectSwitcher } from "@/components/project-switcher"
+import { useAppStore } from "@/stores/app.store"
+import { cn } from "@/lib/utils"
 
-const navigation = [
-  { name: "Tableau de bord", href: "/admin", icon: BarChart3 },
-  { name: "Utilisateurs", href: "/admin/users", icon: Users },
-  { name: "Methodes de paiement", href: "/admin/providers", icon: Package },
-  { name: "Transactions", href: "/admin/transactions", icon: CreditCard },
-];
+type NavItem = { name: string; href: string; icon: LucideIcon; exact?: boolean }
 
-export function AppSidebar() {
-  const [collapsed, setCollapsed] = useState(true);
-  const [isLargeScreen, setIsLargeScreen] = useState(false);
-  const pathname = usePathname();
+const groups: { label: string; items: NavItem[] }[] = [
+  {
+    label: "Paiements",
+    items: [
+      { name: "Tableau de bord", href: "/admin", icon: LayoutGrid, exact: true },
+      { name: "Transactions", href: "/admin/transactions", icon: ArrowLeftRight },
+    ],
+  },
+  {
+    label: "Intégration",
+    items: [
+      { name: "Providers", href: "/admin/providers", icon: CreditCard },
+      { name: "Webhooks", href: "/admin/settings/webhooks", icon: Webhook },
+      { name: "Redirections", href: "/admin/settings/redirects", icon: ArrowRightLeft },
+    ],
+  },
+  {
+    label: "Compte",
+    items: [
+      { name: "Utilisateurs", href: "/admin/users", icon: Users },
+      { name: "Mon profil", href: "/admin/settings", icon: Settings2, exact: true },
+    ],
+  },
+]
 
-  // Vérifier la taille d'écran
-  useEffect(() => {
-    const checkScreenSize = () => {
-      setIsLargeScreen(window.innerWidth >= 1024); // lg breakpoint
-    };
+function isActive(pathname: string, item: NavItem) {
+  return item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(item.href + "/")
+}
 
-    checkScreenSize();
-    window.addEventListener("resize", checkScreenSize);
-
-    return () => window.removeEventListener("resize", checkScreenSize);
-  }, []);
-
-  // Auto-collapse sur petit écran
-  useEffect(() => {
-    if (!isLargeScreen) {
-      setCollapsed(true);
-    }
-  }, [isLargeScreen]);
-
-  const toggleCollapsed = () => {
-    if (isLargeScreen) {
-      setCollapsed(!collapsed);
-    }
-  };
+function NavContent({ onNavigate }: { onNavigate?: () => void }) {
+  const pathname = usePathname()
+  const [host, setHost] = useState("")
+  useEffect(() => setHost(window.location.host), [])
 
   return (
-    <div
-      className={`bg-sidebar border-r border-sidebar-border transition-all duration-300 ease-in-out flex-shrink-0 ${
-        collapsed ? "w-16" : "w-64"
-      }`}
-    >
-      <div className="flex h-full flex-col">
-        {/* Header - Même hauteur que HubHeader */}
-        <div
-          className={`flex items-center border-b border-sidebar-border transition-all duration-300 h-14 min-h-[3.5rem] ${
-            collapsed ? "justify-center px-4" : "justify-between px-6"
-          }`}
-        >
-          {/* Logo avec animation de fade */}
-          <div
-            className={`transition-all duration-300 overflow-hidden text-primary text-2xl font-bold ${
-              collapsed ? "w-0 opacity-0" : "w-auto opacity-100"
-            }`}
-          >
-            NEXPAY
-          </div>
-                    <div
-            className={`transition-all duration-300 overflow-hidden text-primary text-xl font-bold ${
-              !collapsed ? "w-0 opacity-0" : "w-auto opacity-100"
-            }`}
-          >
-            NP
-          </div>
+    <div className="flex h-full flex-col gap-5 p-3">
+      <div className="px-2 pt-2">
+        <Logo />
+      </div>
 
-          {/* Toggle button - seulement sur grands écrans */}
-          {isLargeScreen && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={toggleCollapsed}
-              className="text-sidebar-foreground hover:bg-sidebar-accent transition-all duration-200 flex-shrink-0"
-            >
-              {collapsed ? (
-                <ChevronRight className="h-4 w-4" />
-              ) : (
-                <ChevronLeft className="h-4 w-4" />
-              )}
-            </Button>
-          )}
-        </div>
+      <ProjectSwitcher variant="card" />
 
-        {/* Navigation */}
-        <nav
-          className={`flex-1 space-y-1 transition-all duration-300 ${
-            collapsed ? "p-2" : "p-4"
-          }`}
-        >
-          {navigation.map((item) => {
-            const isActive = pathname === item.href;
-
-            return (
-              <div key={item.name} className="relative group">
-                <Button
-                  variant="ghost"
-                  asChild
-                  className={`w-full transition-all duration-200 ${
-                    collapsed
-                      ? "justify-center h-12 px-0"
-                      : "justify-start px-3 py-2.5 h-11"
-                  } ${
-                    isActive
-                      ? "bg-sidebar-primary text-sidebar-primary-foreground hover:bg-sidebar-primary/90"
-                      : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-                  }`}
+      <nav className="flex-1 space-y-5 overflow-y-auto" aria-label="Navigation principale">
+        {groups.map((group) => (
+          <div key={group.label} className="space-y-1">
+            <p className="eyebrow px-3 pb-1">{group.label}</p>
+            {group.items.map((item) => {
+              const active = isActive(pathname, item)
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={onNavigate}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                    active
+                      ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                      : "text-sidebar-foreground hover:bg-muted hover:text-foreground",
+                  )}
                 >
-                  <Link href={item.href} className="flex items-center">
-                    <item.icon
-                      className={`flex-shrink-0 transition-all duration-200 ${
-                        collapsed ? "h-6 w-6" : "h-5 w-5"
-                      }`}
-                    />
+                  <item.icon className="size-4 shrink-0" />
+                  {item.name}
+                </Link>
+              )
+            })}
+          </div>
+        ))}
+      </nav>
 
-                    {!collapsed && <span className="ml-3">{item.name}</span>}
-                  </Link>
-                </Button>
-
-                {/* Tooltip pour mode collapsed */}
-                {collapsed && (
-                  <div className="absolute left-full top-1/2 -translate-y-1/2 ml-2 px-2 py-1 bg-gray-900 text-white text-sm rounded opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity duration-200 whitespace-nowrap z-50">
-                    {item.name}
-                    <div className="absolute right-full top-1/2 -translate-y-1/2 border-4 border-transparent border-r-gray-900"></div>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </nav>
-
-         {/* Paramètres */}
-        <div
-          className={`border-t border-sidebar-border transition-[padding] duration-300 ease-in-out ${
-            collapsed ? "p-2" : "p-3"
-          }`}
-        >
-          <Button
-            asChild
-            variant="ghost"
-            className={cn("w-full transition-all duration-200 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-              collapsed
-                ? "justify-center h-12 px-0"
-                : "justify-start px-3 py-2.5 h-11",
-              pathname.includes("/admin/settings") && "bg-sidebar-primary/30 text-sidebar-primary-foreground hover:bg-sidebar-primary/90"
-             )}
-          >
-            <Link href={`/admin/settings`} className="flex items-center">
-              <Settings
-                className={`flex-shrink-0 transition-all duration-200 ${
-                  collapsed ? "h-6 w-6" : "h-5 w-5"
-                }`}
-              />
-              {!collapsed && <span className="ml-3">Paramètres</span>}
-            </Link>
-          </Button>
+      <div className="rounded-xl border border-sidebar-border p-3">
+        <div className="flex items-center justify-between">
+          <span className="eyebrow">Instance</span>
+          <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-primary">
+            <span className="animate-pulse-dot size-1.5 rounded-full bg-primary" />
+            En ligne
+          </span>
         </div>
+        <p className="mt-2 text-sm font-semibold">Auto-hébergée</p>
+        <p className="truncate font-mono text-[11px] text-muted-foreground">{host || "—"}</p>
       </div>
     </div>
-  );
+  )
+}
+
+export function AppSidebar() {
+  const mobileNavOpen = useAppStore((s) => s.mobileNavOpen)
+  const setMobileNavOpen = useAppStore((s) => s.setMobileNavOpen)
+
+  return (
+    <>
+      <aside className="hidden w-[248px] shrink-0 border-r border-sidebar-border bg-sidebar lg:block">
+        <NavContent />
+      </aside>
+
+      <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
+        <SheetContent side="left" className="w-[280px] border-sidebar-border bg-sidebar p-0">
+          <SheetTitle className="sr-only">Navigation</SheetTitle>
+          <NavContent onNavigate={() => setMobileNavOpen(false)} />
+        </SheetContent>
+      </Sheet>
+    </>
+  )
 }

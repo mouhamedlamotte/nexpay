@@ -30,12 +30,23 @@ export interface DashboardResponse {
       percentage: number;
     }[];
   };
+  series: {
+    date: string; // YYYY-MM-DD
+    total: number;
+    byProvider: Record<string, number>;
+  }[];
+  alerts: {
+    expiringSoon: number;
+    failedLast24h: number;
+    misconfiguredProviders: number;
+    noActiveProvider: boolean;
+  };
   recentTransactions: {
     id: string;
     reference: string;
     amount: number;
     currency: string;
-    status: "PENDING" | "SUCCEEDED" | "FAILED";
+    status: "PENDING" | "SUCCEEDED" | "FAILED" | "CANCELLED" | "EXPIRED" | "REFUNDED";
     provider: {
       name: string;
       code: string;
@@ -51,7 +62,7 @@ export interface DashboardResponse {
 }
 
 export const dashboardApi = {
-  get: async (projectId: string, params?: any) => {
+  get: async (projectId: string, params?: { timeRange?: "1d" | "7d" | "30d" | "90d" }) => {
     const { data } = await apiClient.get<DashboardResponse>(`/projects/${projectId}/dashboard`, { params });
     return data;
   },

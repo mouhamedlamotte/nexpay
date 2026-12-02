@@ -130,7 +130,7 @@ export default function ProviderConfigPage({
           className={cn(
             providerData.isActive
               ? "bg-destructive hover:bg-destructive/90"
-              : "bg-green-600 hover:bg-green-700"
+              : "bg-primary text-primary-foreground hover:bg-primary/90"
           )}
           onClick={() => setToggleProvider(true)}
         >
@@ -167,23 +167,23 @@ export default function ProviderConfigPage({
           <CardContent>
             <div className="space-y-1">
               {providerData.hasValidSecretConfig ? (
-                <div className="flex items-center gap-1.5 text-green-600">
+                <div className="flex items-center gap-1.5 text-success">
                   <CheckCircle2 className="h-4 w-4" />
                   <span className="text-sm">Configured</span>
                 </div>
               ) : (
-                <div className="flex items-center gap-1.5 text-red-500">
+                <div className="flex items-center gap-1.5 text-destructive">
                   <XCircle className="h-4 w-4" />
                   <span className="text-sm">Not Configured</span>
                 </div>
               )}
               {providerData.hastSecretTestPassed ? (
-                <div className="flex items-center gap-1.5 text-green-600">
+                <div className="flex items-center gap-1.5 text-success">
                   <Zap className="h-4 w-4" />
                   <span className="text-sm">Tested</span>
                 </div>
               ) : (
-                <div className="flex items-center gap-1.5 text-red-500">
+                <div className="flex items-center gap-1.5 text-destructive">
                   <Zap className="h-4 w-4" />
                   <span className="text-sm">Not Tested</span>
                 </div>
@@ -215,23 +215,23 @@ export default function ProviderConfigPage({
             <div className="flex items-center gap-2">
               <div className="space-y-1">
                 {providerData.hasValidWebhookConfig ? (
-                  <div className="flex items-center gap-1.5 text-green-600">
+                  <div className="flex items-center gap-1.5 text-success">
                     <CheckCircle2 className="h-4 w-4" />
                     <span className="text-sm">Configured</span>
                   </div>
                 ) : (
-                  <div className="flex items-center gap-1.5 text-red-500">
+                  <div className="flex items-center gap-1.5 text-destructive">
                     <XCircle className="h-4 w-4" />
                     <span className="text-sm">Not Configured</span>
                   </div>
                 )}
                 {providerData.hasWebhookTestPassed ? (
-                  <div className="flex items-center gap-1.5 text-green-600">
+                  <div className="flex items-center gap-1.5 text-success">
                     <Zap className="h-4 w-4" />
                     <span className="text-sm">Tested</span>
                   </div>
                 ) : (
-                  <div className="flex items-center gap-1.5 text-red-500">
+                  <div className="flex items-center gap-1.5 text-destructive">
                     <Zap className="h-4 w-4" />
                     <span className="text-sm">Not Tested</span>
                   </div>

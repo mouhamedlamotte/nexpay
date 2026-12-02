@@ -10,6 +10,7 @@ interface AppState {
   theme?: "light" | "dark"
   language?: string
   sidebarOpen?: boolean
+  mobileNavOpen: boolean
 
   // Actions
   setLoading: (loading: boolean) => void
@@ -17,6 +18,7 @@ interface AppState {
   setTheme: (theme: "light" | "dark") => void
   setLanguage: (lang: string) => void
   setSidebarOpen: (open: boolean) => void
+  setMobileNavOpen: (open: boolean) => void
 }
 
 export const useAppStore = create<AppState>()(
@@ -24,9 +26,10 @@ export const useAppStore = create<AppState>()(
     (set) => ({
       isAppLoading: true,
       loadingPhase: 'INITIALISATION',
-      theme: "light",
+      theme: "dark",
       language: "fr",
       sidebarOpen: true,
+      mobileNavOpen: false,
 
 
       setLoading: (loading) => set({ isAppLoading: loading }),
@@ -34,6 +37,7 @@ export const useAppStore = create<AppState>()(
       setTheme: (theme) => set({ theme }),
       setLanguage: (language) => set({ language }),
       setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
+      setMobileNavOpen: (mobileNavOpen) => set({ mobileNavOpen }),
     }),
     {
       name: "app-storage",

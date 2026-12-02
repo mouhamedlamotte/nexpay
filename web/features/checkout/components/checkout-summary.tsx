@@ -42,7 +42,7 @@ export function CheckoutSummary({ session }: CheckoutSummaryProps) {
 
         <div className="space-y-3">
           <div className="flex items-start gap-3">
-            <Building2 className="h-4 w-4 text-secondary mt-1" />
+            <Building2 className="h-4 w-4 text-muted-foreground mt-1" />
             <div className="flex-1">
               <p className="text-sm font-medium text-card-foreground">{session.project.name}</p>
               <p className="text-xs text-muted-foreground">{session.project.description}</p>
@@ -50,7 +50,7 @@ export function CheckoutSummary({ session }: CheckoutSummaryProps) {
           </div>
 
           <div className="flex items-start gap-3">
-            <User className="h-4 w-4 text-secondary mt-1" />
+            <User className="h-4 w-4 text-muted-foreground mt-1" />
             <div className="flex-1">
               <p className="text-sm font-medium text-card-foreground">{session.payer.name}</p>
               <p className="text-xs text-muted-foreground">{session.payer.email}</p>
@@ -59,7 +59,7 @@ export function CheckoutSummary({ session }: CheckoutSummaryProps) {
           </div>
 
           <div className="flex items-start gap-3">
-            <Calendar className="h-4 w-4 text-secondary mt-1" />
+            <Calendar className="h-4 w-4 text-muted-foreground mt-1" />
             <div className="flex-1">
               <p className="text-sm font-medium text-card-foreground">Expire le</p>
               <p className="text-xs text-muted-foreground">{formattedExpiry}</p>
@@ -72,7 +72,7 @@ export function CheckoutSummary({ session }: CheckoutSummaryProps) {
             <Separator className="bg-border" />
             <div className="space-y-3">
               <div className="flex items-center gap-2">
-                <ShoppingCart className="h-4 w-4 text-secondary" />
+                <ShoppingCart className="h-4 w-4 text-muted-foreground" />
                 <h3 className="text-sm font-semibold text-card-foreground">Articles</h3>
               </div>
 
@@ -117,7 +117,7 @@ export function CheckoutSummary({ session }: CheckoutSummaryProps) {
                       )}
 
                       {item.discount !== null && item.discount > 0 && (
-                        <div className="flex items-center justify-between text-green-600 dark:text-green-400">
+                        <div className="flex items-center justify-between text-success">
                           <span>Réduction</span>
                           <span>-{formatPrice(item.discount)}</span>
                         </div>

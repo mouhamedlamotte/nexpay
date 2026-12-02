@@ -1,54 +1,37 @@
 "use client"
 
-import { cn } from '@/lib/utils';
-import { Link2, Link as LinkIcon, User } from 'lucide-react';
-import Link from 'next/link'
-import { usePathname } from 'next/navigation';
-import React from 'react'
+import Link from "next/link"
+import { usePathname } from "next/navigation"
+import { ArrowRightLeft, User, Webhook, type LucideIcon } from "lucide-react"
+import { cn } from "@/lib/utils"
 
-const Links: { name: string; href: string, icon?: any}[] = [
-  {
-    icon : User,
-    name: "Mon profile",
-    href: "/admin/settings",
-  },
-  {
-    icon : Link2,
-    name : "Callbacks de redirection",
-    href: "/admin/settings/redirects",
-  },
-  {
-    icon : LinkIcon,
-    name : "Webhooks",
-    href: "/admin/settings/webhooks",
-  },
+const links: { name: string; href: string; icon: LucideIcon }[] = [
+  { icon: User, name: "Mon profil", href: "/admin/settings" },
+  { icon: ArrowRightLeft, name: "Redirections", href: "/admin/settings/redirects" },
+  { icon: Webhook, name: "Webhooks", href: "/admin/settings/webhooks" },
 ]
 
 export const SettingsNav = () => {
-
-
-
   const pathname = usePathname()
   return (
-    <nav
-    className="grid gap-4 text-sm text-muted-foreground" x-chunk="dashboard-04-chunk-0"
-  >
-    {
-      Links.map((link) => (
-                <>
-                {
-                  <Link
-                  key={link.name}
-                  href={link.href}
-                  className={cn("hover:text-muted-foreground w-full py-2 rounded-md lex items-center gap-4 text-foreground flex px-2.5", link.href===pathname && "bg-primary text-foreground")}
-                >
-                  <link.icon className="h-5 w-5" />
-                  {link.name}
-                </Link>
-                }
-              </>
-      ))
-    }
-  </nav>
+    <nav className="flex gap-1 overflow-x-auto md:grid md:gap-1" aria-label="Paramètres">
+      {links.map((link) => {
+        const active = link.href === pathname
+        return (
+          <Link
+            key={link.href}
+            href={link.href}
+            aria-current={active ? "page" : undefined}
+            className={cn(
+              "flex items-center gap-3 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+              active ? "bg-accent text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+            )}
+          >
+            <link.icon className="size-4" />
+            {link.name}
+          </Link>
+        )
+      })}
+    </nav>
   )
 }

@@ -65,7 +65,7 @@ export function ChangeDefaultPasswordDialog({ open, onSuccess }: ChangeDefaultPa
       <DialogContent>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <AlertTriangle className="h-5 w-5 text-yellow-500" />
+            <AlertTriangle className="h-5 w-5 text-warning" />
             Change Your Default Password
           </DialogTitle>
           <DialogDescription>

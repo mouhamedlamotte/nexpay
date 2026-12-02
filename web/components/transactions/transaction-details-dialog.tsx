@@ -1,134 +1,104 @@
 "use client"
 
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Badge } from "@/components/ui/badge"
-import type { Transaction, TransactionStatus } from "@/lib/types"
-import { format } from "date-fns"
-import { Separator } from "@/components/ui/separator"
-import { ScrollArea } from "../ui/scroll-area"
+import { Check, Copy } from "lucide-react"
+import { useState } from "react"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { ScrollArea } from "@/components/ui/scroll-area"
+import { StatusPill } from "@/components/shared/status-pill"
+import { ProviderDot } from "@/components/shared/provider-dot"
+import { formatMoney } from "@/lib/format"
+import type { Transaction } from "@/lib/types"
 
-const statusColors: Record<TransactionStatus, "default" | "secondary" | "destructive" | "outline"> = {
-  PENDING: "outline",
-  SUCCEEDED: "default",
-  FAILED: "destructive",
-  CANCELLED: "secondary",
-  EXPIRED: "secondary",
-  REFUNDED: "secondary",
+const fmtDate = (d?: string) =>
+  d ? new Date(d).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short" }) : null
+
+function Field({ label, children }: { label: string; children?: React.ReactNode }) {
+  if (children === undefined || children === null || children === "") return null
+  return (
+    <div className="min-w-0">
+      <p className="eyebrow">{label}</p>
+      <div className="mt-1 break-words text-sm">{children}</div>
+    </div>
+  )
 }
 
-interface TransactionDetailsDialogProps {
+function Copyable({ value }: { value: string }) {
+  const [done, setDone] = useState(false)
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        navigator.clipboard.writeText(value)
+        setDone(true)
+        setTimeout(() => setDone(false), 1500)
+      }}
+      className="inline-flex max-w-full items-center gap-2 rounded-md bg-muted px-2 py-1 font-mono text-xs transition-colors hover:text-primary"
+      title="Copier"
+    >
+      <span className="truncate">{value}</span>
+      {done ? <Check className="size-3 shrink-0 text-primary" /> : <Copy className="size-3 shrink-0" />}
+    </button>
+  )
+}
+
+export function TransactionDetailsDialog({
+  transaction: t,
+  open,
+  onOpenChange,
+}: {
   transaction: Transaction
   open: boolean
   onOpenChange: (open: boolean) => void
-}
-
-export function TransactionDetailsDialog({ transaction, open, onOpenChange }: TransactionDetailsDialogProps) {
+}) {
+  const hasMeta = t.metadata && Object.keys(t.metadata).length > 0
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl p-0">
-        <DialogHeader className="px-6 pt-6">
-          <DialogTitle>Transaction Details</DialogTitle>
+      <DialogContent className="max-w-2xl gap-0 p-0">
+        <DialogHeader className="px-6 pb-4 pt-6">
+          <DialogTitle>Détail de la transaction</DialogTitle>
+          <DialogDescription className="font-mono text-xs">{t.reference}</DialogDescription>
         </DialogHeader>
-        <ScrollArea className="max-h-[85vh] px-6 pb-2">
-        <div className="space-y-6">
-          {/* Status and Amount */}
-          <div className="flex items-center justify-between">
+        <ScrollArea className="max-h-[75vh]">
+          <div className="space-y-6 px-6 pb-6">
+            <div className="flex items-end justify-between rounded-xl border border-border bg-background p-4">
+              <div>
+                <p className="eyebrow">Montant</p>
+                <p className="num mt-1 text-3xl font-bold tracking-tight">{formatMoney(t.amount, t.currency)}</p>
+              </div>
+              <StatusPill status={t.status} className="text-xs" />
+            </div>
+
+            <div className="grid gap-5 sm:grid-cols-2">
+              <Field label="Provider">
+                {t.provider && <ProviderDot code={t.provider.code} name={t.provider.name} className="text-foreground" />}
+              </Field>
+              <Field label="ID côté provider">
+                {t.providerTransactionId && <Copyable value={t.providerTransactionId} />}
+              </Field>
+              <Field label="Référence marchand">{t.clientReference}</Field>
+              <Field label="Créée le">{fmtDate(t.createdAt)}</Field>
+              <Field label="Résolue le">{fmtDate(t.resolvedAt)}</Field>
+              <Field label="Expire le">{fmtDate(t.expiresAt)}</Field>
+            </div>
+
             <div>
-              <p className="text-sm text-muted-foreground">Status</p>
-              <Badge variant={statusColors[transaction.status]} className="mt-1">
-                {transaction.status}
-              </Badge>
-            </div>
-            <div className="text-right">
-              <p className="text-sm text-muted-foreground">Amount</p>
-              <p className="text-2xl font-bold">
-                {transaction.amount.toLocaleString()} {transaction.currency}
-              </p>
-            </div>
-          </div>
-
-          <Separator />
-
-          {/* Transaction Info */}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <p className="text-sm font-medium text-muted-foreground">Reference</p>
-              <code className="mt-1 block rounded bg-muted px-2 py-1 text-sm">{transaction.reference}</code>
-            </div>
-            {transaction.providerTransactionId && (
-              <div>
-                <p className="text-sm font-medium text-muted-foreground">Provider Transaction ID</p>
-                <code className="mt-1 block rounded bg-muted px-2 py-1 text-sm">
-                  {transaction.providerTransactionId}
-                </code>
-              </div>
-            )}
-            <div>
-              <p className="text-sm font-medium text-muted-foreground">Client Reference</p>
-              <p className="mt-1 text-sm">{transaction.clientReference}</p>
-            </div>
-            <div>
-              <p className="text-sm font-medium text-muted-foreground">User ID</p>
-              <p className="mt-1 text-sm">{transaction.payer?.userId}</p>
-            </div>
-          </div>
-
-          <Separator />
-
-          {/* Customer Info */}
-          <div>
-            <h4 className="mb-3 font-semibold">Customer Information</h4>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <p className="text-sm font-medium text-muted-foreground">Name</p>
-                <p className="mt-1 text-sm">{transaction.payer?.name}</p>
-              </div>
-              <div>
-                <p className="text-sm font-medium text-muted-foreground">Email</p>
-                <p className="mt-1 text-sm">{transaction.payer?.email}</p>
-              </div>
-              <div>
-                <p className="text-sm font-medium text-muted-foreground">Phone</p>
-                <p className="mt-1 text-sm">{transaction.payer?.phone}</p>
+              <h3 className="eyebrow mb-3">Payeur</h3>
+              <div className="grid gap-5 rounded-xl border border-border p-4 sm:grid-cols-3">
+                <Field label="Nom">{t.payer?.name}</Field>
+                <Field label="Téléphone">{t.payer?.phone}</Field>
+                <Field label="E-mail">{t.payer?.email}</Field>
               </div>
             </div>
-          </div>
 
-          <Separator />
-
-          {/* Dates */}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <p className="text-sm font-medium text-muted-foreground">Created At</p>
-              <p className="mt-1 text-sm">{format(new Date(transaction.createdAt), "PPpp")}</p>
-            </div>
-            {transaction.resolvedAt && (
+            {hasMeta && (
               <div>
-                <p className="text-sm font-medium text-muted-foreground">Resolved At</p>
-                <p className="mt-1 text-sm">{format(new Date(transaction.resolvedAt), "PPpp")}</p>
-              </div>
-            )}
-            {transaction.expiresAt && (
-              <div>
-                <p className="text-sm font-medium text-muted-foreground">Expires At</p>
-                <p className="mt-1 text-sm">{format(new Date(transaction.expiresAt), "PPpp")}</p>
-              </div>
-            )}
-          </div>
-
-          {/* Metadata */}
-          {transaction.metadata && Object.keys(transaction.metadata).length > 0 && (
-            <>
-              <Separator />
-              <div>
-                <h4 className="mb-3 font-semibold">Metadata</h4>
-                <pre className="rounded-lg bg-muted p-4 text-xs overflow-auto">
-                  {JSON.stringify(transaction.metadata, null, 2)}
+                <h3 className="eyebrow mb-3">Métadonnées</h3>
+                <pre className="overflow-auto rounded-xl bg-background p-4 font-mono text-xs">
+                  {JSON.stringify(t.metadata, null, 2)}
                 </pre>
               </div>
-            </>
-          )}
-        </div>
+            )}
+          </div>
         </ScrollArea>
       </DialogContent>
     </Dialog>

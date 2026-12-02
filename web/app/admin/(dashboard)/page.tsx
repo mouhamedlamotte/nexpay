@@ -1,406 +1,387 @@
-"use client";
+"use client"
 
-import React, { useState } from "react";
+import { useState } from "react"
+import Link from "next/link"
+import { useQuery } from "@tanstack/react-query"
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  ArrowUpRight,
-  DollarSign,
-  CreditCard,
-  TrendingUp,
-  AlertCircle,
-  CheckCircle2,
-  XCircle,
-  Clock,
+  AlertTriangle,
   ArrowDownRight,
-} from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
-import { dashboardApi } from "@/lib/api/dashboard";
-import { useProjectStore } from "@/stores/project.store";
-import Link from "next/link";
-import { cn } from "@/lib/utils";
-import Image from "next/image";
-import { useAuthStore } from "./stores/auth/auth-store";
-import { toast } from "sonner";
+  ArrowUpRight,
+  Banknote,
+  Clock,
+  CreditCard,
+  ReceiptText,
+  ShieldCheck,
+  TrendingUp,
+  type LucideIcon,
+} from "lucide-react"
+import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
+import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Page, PageHeader } from "@/components/shared/page-header"
+import { StatusPill } from "@/components/shared/status-pill"
+import { ProviderDot } from "@/components/shared/provider-dot"
+import { EmptyState } from "@/components/shared/empty-state"
+import { dashboardApi, type DashboardResponse } from "@/lib/api/dashboard"
+import { useProjectStore } from "@/stores/project.store"
+import { useAuthStore } from "./stores/auth/auth-store"
+import { formatCompact, formatMoney, formatNumber, formatPercent, initials, providerColor, PROVIDER_META } from "@/lib/format"
+import { cn } from "@/lib/utils"
 
-const Dashboard = () => {
-  const projectId = useProjectStore((state) => state.currentProject?.id!);
-  const [timeRange, setTimeRange] = useState<'7d' | '30d' | '90d'| '1d'>('7d');
-  const user = useAuthStore((state) => state.user);
+type Range = "1d" | "7d" | "30d" | "90d"
+const RANGES: { value: Range; label: string }[] = [
+  { value: "1d", label: "Aujourd'hui" },
+  { value: "7d", label: "7 jours" },
+  { value: "30d", label: "30 jours" },
+  { value: "90d", label: "90 jours" },
+]
 
-  const { data } = useQuery({
-    queryKey: ["dashboard", timeRange],
-    queryFn: () => dashboardApi.get(projectId, { timeRange }),
-  });
+function Card({ className, children }: { className?: string; children: React.ReactNode }) {
+  return <section className={cn("rounded-2xl border border-border bg-card p-5", className)}>{children}</section>
+}
 
- const getPercent = (value: number | undefined) => {
-  if (!value){
-    return 0
-  }
-   if (value > 100){
-     return 100
-   }
+function Delta({ value }: { value?: number }) {
+  if (value === undefined) return null
+  const up = value >= 0
+  const Icon = up ? ArrowUpRight : ArrowDownRight
+  return (
+    <span
+      className={cn("inline-flex items-center gap-0.5 text-xs font-semibold", up ? "text-success" : "text-destructive")}
+      title="Par rapport à la période précédente"
+    >
+      <Icon className="size-3.5" />
+      {up ? "+" : ""}
+      {formatPercent(value)}
+    </span>
+  )
+}
 
-   if (value < -100){
-     return value
-   }
-   return value
- }
-  
+function Kpi({
+  icon: Icon,
+  label,
+  value,
+  delta,
+  loading,
+}: {
+  icon: LucideIcon
+  label: string
+  value: string
+  delta?: number
+  loading: boolean
+}) {
+  return (
+    <Card>
+      <div className="flex items-center justify-between">
+        <span className="flex size-9 items-center justify-center rounded-lg bg-accent text-primary">
+          <Icon className="size-4" />
+        </span>
+        {!loading && <Delta value={delta} />}
+      </div>
+      {loading ? (
+        <Skeleton className="mt-5 h-8 w-32" />
+      ) : (
+        <p className="num mt-5 text-xl font-bold leading-none tracking-tight sm:text-[28px]">{value}</p>
+      )}
+      <p className="mt-2 text-sm text-muted-foreground">{label}</p>
+    </Card>
+  )
+}
 
-  const handleTimeRangeChange = (range: '7d' | '30d' | '90d'| '1d') => {
-    setTimeRange(range);
-  };
+function dayLabel(iso: string, range: Range) {
+  const d = new Date(iso + "T00:00:00Z")
+  if (range === "1d" || range === "7d")
+    return d.toLocaleDateString("fr-FR", { weekday: "short", timeZone: "UTC" }).replace(".", "")
+  return d.toLocaleDateString("fr-FR", { day: "numeric", month: "short", timeZone: "UTC" })
+}
 
-  const getProviderColor = (provider: string) => {
-    switch (provider) {
-      case "wave":
-        return "bg-blue-500";
-      case "om":
-        return "bg-orange-500";
-      default:
-        return "bg-gray-200";
-    }
-  };
+function RevenueChart({ data, range }: { data: DashboardResponse; range: Range }) {
+  const codes = data.providerStats.map((p) => p.code)
+  const rows = data.series.map((p) => ({ ...p.byProvider, date: p.date, total: p.total }))
+  const hasData = data.series.some((p) => p.total > 0)
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat("fr-FR", {
-      style: "currency",
-      currency: "XOF",
-      minimumFractionDigits: 0,
-    }).format(amount);
-  };
-
-  const getStatusIcon = (status: string) => {
-    switch (status) {
-      case "SUCCEEDED":
-        return <CheckCircle2 className="h-4 w-4 text-green-500" />;
-      case "FAILED":
-        return <XCircle className="h-4 w-4 text-red-500" />;
-      case "PENDING":
-        return <Clock className="h-4 w-4 text-yellow-500" />;
-      default:
-        return <AlertCircle className="h-4 w-4 text-gray-500" />;
-    }
-  };
+  if (!hasData)
+    return (
+      <EmptyState
+        icon={Banknote}
+        title="Aucun encaissement sur la période"
+        description="Les paiements réussis apparaîtront ici, jour par jour."
+        className="h-[260px]"
+      />
+    )
 
   return (
-    <main className="flex-1 overflow-y-auto p-2 md:p-6 space-y-4">
-      {/* Header */}
-      <div className="md:flex items-center justify-between">
-        <div>
-          <h2 className="text-3xl font-bold tracking-tight text-white">
-            Hello, {user?.firstName || user?.email }
-          </h2>
-          <p className="text-gray-400 mt-1">Vue d'ensemble de votre activité</p>
-        </div>
-        <div className="flex items-center space-x-2 mt-4">
-                    <Button 
-            variant={timeRange === '1d' ? 'default' : 'outline'} 
-            size="sm"
-            onClick={() => handleTimeRangeChange('1d')}
-            className={timeRange === '1d' ? '' : 'bg-[#252937] text-gray-300 border-gray-700 hover:bg-primary/90'}
-          >
-            1 jour
-          </Button>
-          <Button 
-            variant={timeRange === '7d' ? 'default' : 'outline'} 
-            size="sm"
-            onClick={() => handleTimeRangeChange('7d')}
-            className={timeRange === '7d' ? '' : 'bg-[#252937] text-gray-300 border-gray-700 hover:bg-primary/90'}
-          >
-            7 jours
-          </Button>
-          <Button 
-            variant={timeRange === '30d' ? 'default' : 'outline'} 
-            size="sm"
-            onClick={() => handleTimeRangeChange('30d')}
-            className={timeRange === '30d' ? '' : 'bg-[#252937] text-gray-300 border-gray-700 hover:bg-primary/90'}
-          >
-            30 jours
-          </Button>
-          <Button 
-            variant={timeRange === '90d' ? 'default' : 'outline'} 
-            size="sm"
-            onClick={() => handleTimeRangeChange('90d')}
-            className={timeRange === '90d' ? '' : 'bg-[#252937] text-gray-300 border-gray-700 hover:bg-primary/90'}
-          >
-            90 jours
-          </Button>
-        </div>
-      </div>
-
-      {/* Stats Cards */}
-      <div className="grid gap-4 md:grid-cols-3">
-        <Card className=" ">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium text-gray-400">
-              Volume Total
-            </CardTitle>
-            <DollarSign className="h-4 w-4 text-gray-400" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-white">
-              {formatCurrency(data?.stats?.totalVolume || 0)}
-            </div>
-            <div className="flex items-center text-xs  mt-1">
-              {
-                data?.stats?.growth?.volume && data?.stats?.growth?.volume > 0 ? (
-                  <ArrowUpRight className="text-green-500 h-3 w-3 mr-1" />
-                ): (
-                  <ArrowDownRight className="text-red-500 h-3 w-3 mr-1" />
-                )
-              }
-              <span className={cn(data?.stats?.growth?.volume && data?.stats?.growth?.volume > 0 ? 'text-green-500' : 'text-red-500')}>{getPercent(data?.stats?.growth?.volume)} % vs période précédente</span>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className=" ">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium text-gray-400">
-              Transactions
-            </CardTitle>
-            <CreditCard className="h-4 w-4 text-gray-400" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-white">
-              {data?.stats?.totalTransactions}
-            </div>
-            <div className="flex items-center text-xs  mt-1">
-              {
-                data?.stats?.growth?.transactions && data?.stats?.growth?.transactions > 0 ? (
-                  <ArrowUpRight className="text-green-500 h-3 w-3 mr-1" />
-                ): (
-                  <ArrowDownRight className="text-red-500 h-3 w-3 mr-1" />
-                )
-              }
-              <span className={cn(data?.stats?.growth?.transactions && data?.stats?.growth?.transactions > 0 ? 'text-green-500' : 'text-red-500')}>
-                {getPercent(data?.stats?.growth?.transactions)} % vs période précédente
-              </span>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className=" ">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium text-gray-400">
-              Taux de Réussite
-            </CardTitle>
-            <TrendingUp className="h-4 w-4 text-gray-400" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-white">
-              {getPercent(data?.stats?.successRate)}%
-            </div>
-            <div className="flex items-center text-xs  mt-1">
-              {
-                data?.stats?.growth?.successRate && data?.stats?.growth?.successRate > 0 ? (
-                  <ArrowUpRight className="text-green-500 h-3 w-3 mr-1" />
-                ): (
-                  <ArrowDownRight className="text-red-500 h-3 w-3 mr-1" />
-                )
-              }
-              <span className={cn(data?.stats?.growth?.successRate && data?.stats?.growth?.successRate > 0 ? 'text-green-500' : 'text-red-500')}>
-                {getPercent(data?.stats?.growth?.successRate)} % vs période précédente
-              </span>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-7">
-        {/* Providers Performance */}
-        <Card className="lg:col-span-4  ">
-          <CardHeader>
-            <CardTitle className="text-white">
-              Performance par Provider
-            </CardTitle>
-            <CardDescription className="text-gray-400">
-              Répartition du volume sur 30 jours
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-8">
-              {data?.providerStats.map((provider) => (
-                <div key={provider.name} className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center space-x-2">
-                      <Image
-                        src={provider.logoUrl || ''}
-                        alt={provider.name}
-                        width={20}
-                        height={20}
-                        className="rounded-full"
-                      />
-                      <span className="text-sm font-medium text-white">
-                        {provider.name}
-                      </span>
-                    </div>
-                    <div className="text-right">
-                      <div className="text-sm font-bold text-white">
-                        {formatCurrency(provider.volume)}
-                      </div>
-                      <div className="text-xs text-gray-400">
-                        {provider.transactions} transactions
-                      </div>
-                    </div>
-                  </div>
-                  <div className="relative h-2 bg-[#1a1d29] rounded-full overflow-hidden">
-                    <div
-                      className={`absolute h-full ${getProviderColor(
-                        provider.code
-                      )} rounded-full`}
-                      style={{ width: `${(provider?.percentage || 0)?.toFixed(2)}%` }}
-                    />
-                  </div>
-                  <div className="flex justify-between text-xs">
-                    <span className="text-gray-400">
-                      Taux de réussite: {provider.successRate}%
-                    </span>
-                    <span className="text-gray-400">
-                      {(provider?.percentage || 0).toFixed(2)}% du volume
-                    </span>
-                  </div>
+    <div className="h-[260px]" role="img" aria-label="Encaissements par jour et par provider">
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={rows} margin={{ top: 8, right: 0, left: -8, bottom: 0 }}>
+          <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 4" />
+          <XAxis
+            dataKey="date"
+            tickFormatter={(v) => dayLabel(v, range)}
+            tickLine={false}
+            axisLine={false}
+            tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
+            minTickGap={24}
+          />
+          <YAxis
+            tickFormatter={(v) => formatCompact(v)}
+            tickLine={false}
+            axisLine={false}
+            width={48}
+            tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
+          />
+          <Tooltip
+            cursor={{ fill: "rgba(255,255,255,0.04)" }}
+            content={({ active, payload, label }) => {
+              if (!active || !payload?.length) return null
+              return (
+                <div className="rounded-xl border border-border bg-popover px-3 py-2 text-xs shadow-xl">
+                  <p className="mb-1.5 font-semibold">{dayLabel(String(label), "30d")}</p>
+                  {payload.map((p) => (
+                    <p key={String(p.dataKey)} className="flex items-center justify-between gap-6">
+                      <ProviderDot code={String(p.dataKey)} className="text-xs" />
+                      <span className="num font-semibold">{formatMoney(Number(p.value))}</span>
+                    </p>
+                  ))}
                 </div>
+              )
+            }}
+          />
+          {codes.map((code, i) => (
+            <Bar
+              key={code}
+              dataKey={code}
+              stackId="a"
+              fill={providerColor(code)}
+              radius={i === codes.length - 1 ? [4, 4, 0, 0] : 0}
+              maxBarSize={28}
+            />
+          ))}
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  )
+}
+
+function Donut({ data }: { data: DashboardResponse }) {
+  const total = data.providerStats.reduce((s, p) => s + p.volume, 0)
+  if (!total)
+    return <EmptyState icon={CreditCard} title="Pas encore de volume" className="h-[220px]" />
+
+  return (
+    <>
+      <div className="relative mx-auto h-[170px] w-[170px]">
+        <ResponsiveContainer width="100%" height="100%">
+          <PieChart>
+            <Pie
+              data={data.providerStats}
+              dataKey="volume"
+              innerRadius={58}
+              outerRadius={80}
+              paddingAngle={2}
+              stroke="none"
+            >
+              {data.providerStats.map((p) => (
+                <Cell key={p.code} fill={providerColor(p.code)} />
               ))}
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Quick Stats */}
-        <Card className="lg:col-span-3 ">
-          <CardHeader>
-            <CardTitle className="text-white">Statistiques Rapides</CardTitle>
-            <CardDescription className="text-gray-400">
-              Indicateurs clés
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-gray-400">Montant moyen</span>
-                <span className="text-sm font-bold text-white">
-                  {formatCurrency(data?.quickStats?.averageTransaction || 0)}
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-gray-400">Nouveaux clients</span>
-                <span className="text-sm font-bold text-white">
-                  {data?.quickStats?.newPayers}
-                </span>
-              </div>
-            </div>
-
-            <div className="pt-4 border-t border-gray-700">
-              <h4 className="text-sm font-medium text-white mb-3">
-                Top Méthodes
-              </h4>
-              <div className="space-y-3">
-                {data?.quickStats?.topMethods.map((method) => (
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center space-x-2">
-                      <div
-                        className={`w-2 h-2 rounded-full ${getProviderColor(
-                          method.code
-                        )}`}
-                      />
-                      <span className="text-sm text-gray-300">
-                        {method.name}
-                      </span>
-                    </div>
-                    <span className="text-sm font-medium text-white">
-                      {method.percentage?.toFixed(2)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+            </Pie>
+          </PieChart>
+        </ResponsiveContainer>
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+          <span className="num text-xl font-bold">{formatCompact(total)}</span>
+          <span className="text-[11px] text-muted-foreground">F CFA</span>
+        </div>
       </div>
+      <ul className="mt-5 space-y-2.5">
+        {data.providerStats.map((p) => (
+          <li key={p.code} className="flex items-center justify-between text-sm">
+            <ProviderDot code={p.code} name={p.name || PROVIDER_META[p.code]?.label} className="text-foreground" />
+            <span className="num font-semibold">{formatPercent(p.percentage, 0)}</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
 
-      {/* Recent Transactions */}
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
-          <div>
-            <CardTitle>Transactions récentes</CardTitle>
-            <CardDescription>Les 5 dernières transactions</CardDescription>
-          </div>
-          <Button variant="outline" size="sm" className="!border !border-border">
-            <Link href="/admin/transactions">
-            Voir tout
-            </Link>
-          </Button>
-        </CardHeader>
+function Alerts({ alerts }: { alerts: DashboardResponse["alerts"] }) {
+  const items: { tone: "warning" | "danger"; icon: LucideIcon; text: React.ReactNode; href?: string }[] = []
 
-        <CardContent>
-          <div className="space-y-2">
-            {data?.recentTransactions?.length ? (
-              data.recentTransactions.map((tx) => (
-                <div
-                  key={tx.id}
-                  className="flex items-center justify-between rounded-lg border bg-card text-card-foreground p-3 hover:bg-muted cursor-pointer hover:text-accent-foreground transition-colors"
-                >
-                  <div className="flex items-start space-x-3">
-                    {getStatusIcon(tx.status)}
+  if (alerts.noActiveProvider)
+    items.push({
+      tone: "danger",
+      icon: AlertTriangle,
+      text: <><b>Aucun provider actif</b> : impossible d'initier un paiement.</>,
+      href: "/admin/providers",
+    })
+  if (alerts.misconfiguredProviders > 0)
+    items.push({
+      tone: "danger",
+      icon: AlertTriangle,
+      text: <><b>{alerts.misconfiguredProviders} provider{alerts.misconfiguredProviders > 1 ? "s" : ""}</b> actif{alerts.misconfiguredProviders > 1 ? "s" : ""} avec une configuration incomplète.</>,
+      href: "/admin/providers",
+    })
+  if (alerts.expiringSoon > 0)
+    items.push({
+      tone: "warning",
+      icon: Clock,
+      text: <><b>{alerts.expiringSoon} paiement{alerts.expiringSoon > 1 ? "s" : ""}</b> en attente expire{alerts.expiringSoon > 1 ? "nt" : ""} dans l'heure.</>,
+      href: "/admin/transactions",
+    })
+  if (alerts.failedLast24h > 0)
+    items.push({
+      tone: "danger",
+      icon: AlertTriangle,
+      text: <><b>{alerts.failedLast24h} paiement{alerts.failedLast24h > 1 ? "s" : ""}</b> échoué{alerts.failedLast24h > 1 ? "s" : ""} ou expiré{alerts.failedLast24h > 1 ? "s" : ""} sur 24 h.</>,
+      href: "/admin/transactions",
+    })
 
-                    <div className="flex flex-col">
-                      <div className="flex items-center space-x-2">
-                        <span className="font-mono text-sm font-medium">
-                          {tx.reference}
-                        </span>
-                        <Badge
-                          variant={
-                            tx.status === "SUCCEEDED"
-                              ? "default"
-                              : tx.status === "FAILED"
-                              ? "destructive"
-                              : "secondary"
-                          }
-                        >
-                          {tx.status === "SUCCEEDED"
-                            ? "Complété"
-                            : tx.status === "FAILED"
-                            ? "Échoué"
-                            : "En attente"}
-                        </Badge>
-                      </div>
+  if (!items.length)
+    return (
+      <div className="flex items-center gap-3 rounded-xl bg-success/10 p-3 text-sm text-success">
+        <ShieldCheck className="size-4 shrink-0" />
+        Tout est en ordre : rien à surveiller.
+      </div>
+    )
 
-                      <div className="text-xs text-muted-foreground mt-1">
-                        {tx.payer.name || tx.payer.phone || "Non renseigné"} •
-                        Il y a {tx.timeAgo}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center space-x-3">
-                    <Badge variant="outline" className="text-xs">
-                      {tx.provider.name}
-                    </Badge>
-                    <span className="text-sm font-semibold tabular-nums">
-                      {formatCurrency(tx.amount)}
-                    </span>
-                  </div>
-                </div>
-              ))
-            ) : (
-              <p className="text-sm text-muted-foreground text-center py-4">
-                Aucune transaction récente
-              </p>
+  return (
+    <ul className="space-y-2">
+      {items.map((it, i) => {
+        const body = (
+          <div
+            className={cn(
+              "flex items-start gap-3 rounded-xl p-3 text-sm",
+              it.tone === "warning" ? "bg-warning/12 text-warning" : "bg-destructive/12 text-destructive",
             )}
+          >
+            <it.icon className="mt-0.5 size-4 shrink-0" />
+            <span className="[&_b]:font-semibold">{it.text}</span>
           </div>
-        </CardContent>
-      </Card>
-    </main>
-  );
-};
+        )
+        return <li key={i}>{it.href ? <Link href={it.href} className="block transition-opacity hover:opacity-80">{body}</Link> : body}</li>
+      })}
+    </ul>
+  )
+}
 
-export default Dashboard;
+export default function DashboardPage() {
+  const projectId = useProjectStore((s) => s.currentProject?.id)
+  const user = useAuthStore((s) => s.user)
+  const [range, setRange] = useState<Range>("30d")
+
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: ["dashboard", projectId, range],
+    queryFn: () => dashboardApi.get(projectId!, { timeRange: range }),
+    enabled: !!projectId,
+    refetchInterval: 60_000,
+  })
+
+  const today = new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })
+
+  return (
+    <Page>
+      <PageHeader
+        title={<>Bonjour {user?.firstName || user?.email?.split("@")[0]}</>}
+        description={<span className="first-letter:uppercase">{today} · voici où en sont tes paiements</span>}
+        actions={
+          <div className="flex rounded-xl border border-border bg-card p-1" role="group" aria-label="Période">
+            {RANGES.map((r) => (
+              <button
+                key={r.value}
+                type="button"
+                onClick={() => setRange(r.value)}
+                aria-pressed={range === r.value}
+                className={cn(
+                  "rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors",
+                  range === r.value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {r.label}
+              </button>
+            ))}
+          </div>
+        }
+      />
+
+      {isError ? (
+        <Card>
+          <EmptyState
+            icon={AlertTriangle}
+            title="Impossible de charger le tableau de bord"
+            description="Vérifie que l'API est joignable, puis réessaie."
+            action={<Button variant="outline" onClick={() => refetch()}>Réessayer</Button>}
+          />
+        </Card>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
+            <Kpi loading={isLoading} icon={Banknote} label="Encaissé" value={formatMoney(data?.stats.totalVolume ?? 0)} delta={data?.stats.growth.volume} />
+            <Kpi loading={isLoading} icon={ReceiptText} label="Transactions" value={formatNumber(data?.stats.totalTransactions ?? 0)} delta={data?.stats.growth.transactions} />
+            <Kpi loading={isLoading} icon={TrendingUp} label="Taux de réussite" value={formatPercent(data?.stats.successRate ?? 0)} delta={data?.stats.growth.successRate} />
+            <Kpi loading={isLoading} icon={CreditCard} label="Panier moyen" value={formatMoney(Math.round(data?.quickStats.averageTransaction ?? 0))} />
+          </div>
+
+          <div className="grid gap-4 xl:grid-cols-[1fr_340px]">
+            <Card>
+              <div className="mb-4 flex items-center justify-between">
+                <h2 className="text-[15px] font-semibold">Encaissements</h2>
+                <div className="flex items-center gap-4">
+                  {data?.providerStats.map((p) => <ProviderDot key={p.code} code={p.code} name={p.name} />)}
+                </div>
+              </div>
+              {isLoading || !data ? <Skeleton className="h-[260px] w-full" /> : <RevenueChart data={data} range={range} />}
+            </Card>
+            <Card>
+              <h2 className="mb-4 text-[15px] font-semibold">Moyens de paiement</h2>
+              {isLoading || !data ? <Skeleton className="h-[260px] w-full" /> : <Donut data={data} />}
+            </Card>
+          </div>
+
+          <div className="grid gap-4 xl:grid-cols-[1fr_340px]">
+            <Card className="p-0">
+              <div className="flex items-center justify-between px-5 py-4">
+                <h2 className="text-[15px] font-semibold">Dernières transactions</h2>
+                <Link href="/admin/transactions" className="text-[13px] font-semibold text-primary hover:underline">
+                  Tout voir
+                </Link>
+              </div>
+              {isLoading ? (
+                <div className="space-y-3 px-5 pb-5">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}</div>
+              ) : data?.recentTransactions.length ? (
+                <ul className="divide-y divide-border border-t border-border">
+                  {data.recentTransactions.map((tx) => (
+                    <li key={tx.id} className="flex items-center gap-4 px-5 py-3">
+                      <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent text-[11px] font-bold text-primary">
+                        {initials(tx.payer?.name || tx.payer?.phone)}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold">{tx.payer?.name || tx.payer?.phone || "Payeur inconnu"}</p>
+                        <p className="truncate font-mono text-[11px] text-muted-foreground">{tx.reference}</p>
+                      </div>
+                      <ProviderDot code={tx.provider.code} name={tx.provider.name} className="hidden md:inline-flex" />
+                      <StatusPill status={tx.status} className="hidden sm:inline-flex" />
+                      <div className="text-right">
+                        <p className="num text-sm font-semibold">{formatMoney(tx.amount, tx.currency)}</p>
+                        <p className="text-[11px] text-muted-foreground">{tx.timeAgo}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <EmptyState
+                  icon={ReceiptText}
+                  title="Pas encore de transaction"
+                  description="Teste un paiement depuis la page Providers pour voir le flux de bout en bout."
+                  action={<Button asChild size="sm"><Link href="/admin/providers">Configurer un provider</Link></Button>}
+                />
+              )}
+            </Card>
+            <Card>
+              <h2 className="mb-4 text-[15px] font-semibold">À surveiller</h2>
+              {isLoading || !data ? <Skeleton className="h-24 w-full" /> : <Alerts alerts={data.alerts} />}
+            </Card>
+          </div>
+        </>
+      )}
+    </Page>
+  )
+}
